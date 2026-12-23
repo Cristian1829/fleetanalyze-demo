@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f1f3d">
+  <title>FleetAnalyze Pro · Administración de flotas</title>
+  <link rel="icon" href="static/icono.svg">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="static/css/app.css?v=3">
+  <style>@media (max-width: 640px) { #top-demo { display: inline-flex !important; } }</style>
+</head>
+<body>
+  <div id="acceso" class="fl-acceso" hidden></div>
+  <div id="app" hidden>
+    <header class="fl-top">
+      <div class="fl-top-izq">
+        <div class="fl-logo"><i class="fa-solid fa-truck-fast" aria-hidden="true"></i></div>
+        <span class="fl-nombre">FleetAnalyze <span>Pro</span></span>
+        <span class="fl-etiqueta-suite" id="top-empresa"></span>
+        <span class="fl-demo" id="top-demo" hidden>DEMOSTRACIÓN</span>
+      </div>
+      <div class="fl-top-der">
+      </div>
+    </header>
+    <div class="fl-layout">
+      <div class="fl-fondo-menu" data-acc="cerrar-menu"></div>
+      <nav class="fl-side" aria-label="Navegación">
+        <div class="fl-side-cabeza">
+          <span class="fl-side-nombre">Navegación</span>
+          <button type="button" class="fl-side-contraer" data-acc="contraer" aria-label="Contraer el panel"><i class="fa-solid fa-angles-left" aria-hidden="true"></i></button>
+          <button type="button" class="fl-side-cerrar" data-acc="cerrar-menu" aria-label="Cerrar el menú"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+        </div>
+        <div class="fl-side-scroll" id="menu"></div>
+        <div class="fl-side-pie">
+          <div class="fl-side-usuario"><b id="pie-nombre"></b><span id="pie-rol"></span></div>
+          <button type="button" class="fl-side-enlace" data-acc="sincronizar"><span class="fl-conexion" id="conexion"><span>En línea</span></span></button>
+        </div>
+      </nav>
+      <main class="fl-trabajo">
+        <div class="fl-ruta-barra">
+          <button type="button" class="fl-boton-menu" data-acc="abrir-menu" aria-label="Abrir el menú"><i class="fa-solid fa-bars" aria-hidden="true"></i></button>
+          <div class="fl-ruta"><span class="fl-ruta-grupo" id="ruta-grupo"></span><span class="fl-ruta-sep">/</span><span class="fl-ruta-seccion" id="ruta-seccion"></span></div>
+          <div class="fl-ruta-acciones" id="ruta-acciones"></div>
+        </div>
+        <div class="fl-contenido fl-col" id="contenido"></div>
+      </main>
+    </div>
+  </div>
+  <div class="fl-toasts" id="toasts" role="status" aria-live="polite"></div>
+  <script src="demo.js"></script>
+  <script src="static/js/nucleo.js?v=3"></script>
+  <script src="static/js/flota.js?v=3"></script>
+  <script src="static/js/taller.js?v=3"></script>
+  <script src="static/js/operacion.js?v=3"></script>
+  <script src="static/js/gestion.js?v=3"></script>
+  <script src="static/js/colombia.js?v=3"></script>
+  <script src="static/js/inicio.js?v=3"></script>
+</body>
+</html>
