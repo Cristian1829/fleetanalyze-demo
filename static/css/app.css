@@ -420,6 +420,7 @@ button.fl-barra:hover { background: #f8fafc; }
 .fl-avance i { display: block; height: 100%; border-radius: 3px; background: var(--ta-accion); }
 .fl-avance i.cr { background: var(--ta-cr); } .fl-avance i.al { background: var(--ta-al); }
 .fl-item b.fl-placa { color: var(--ta-accion); font-weight: 700; }
+.fl-pendientes { margin: 4px 0 0; padding-left: 18px; }
 .fl-prog .ciclo { grid-column: 2 / -1; padding-bottom: 8px; }
 .fl-prog .ciclo > p { margin: 0; font-weight: 500; }
 
