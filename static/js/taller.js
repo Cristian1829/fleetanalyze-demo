@@ -2,7 +2,17 @@
 'use strict';
 
 /* ---------- Programación */
-const cadaCuanto = (p) => 'Cada ' + [p.cada_medida && `${num(p.cada_medida)} ${p.unidad}`, p.cada_dias && plural(p.cada_dias, 'día', 'días')].filter(Boolean).join(' o ');
+const cadaCuanto = (p) => (p.ciclo ? `Parada ${p.parada} de ${p.ciclo.length} del plan, cada ` : 'Cada ') + [p.cada_medida && `${num(p.cada_medida)} ${p.unidad}`, p.cada_dias && plural(p.cada_dias, 'día', 'días')].filter(Boolean).join(' o ');
+const cadaParada = (r) => 'cada ' + [r.parada_medida && `${num(r.parada_medida)} km u horas`, r.parada_dias && plural(r.parada_dias, 'día', 'días')].filter(Boolean).join(' o ');
+const enLista = (l) => l.join(', ').replace(/, ([^,]*)$/, ' y $1');
+const conLoDe = (p) => (p.incluye?.length ? `Incluye todo lo de ${enLista(p.incluye)}. ` : '');
+const alTerminar = (p) => (p.sigue ? `Al terminar sigue ${p.sigue}${p.sigue_fecha ? `, hacia el ${fecha(p.sigue_fecha)}` : ''}` : '');
+/* El orden de un plan, parada por parada. Los ciclos muy largos se recortan alrededor de la que toca */
+function tiraPlan(ciclo) {
+  const va = Math.max(0, ciclo.findIndex((x) => x.estado === 'toca')), d = ciclo.length > 12 ? Math.min(Math.max(0, va - 1), ciclo.length - 11) : 0, l = ciclo.slice(d, ciclo.length > 12 ? d + 11 : undefined);
+  const nota = (x) => (x.estado === 'hecha' ? 'ya pasó' : x.estado === 'toca' ? (x.fecha && x.fecha > hoyISO() ? `la próxima, ${fecha(x.fecha)}` : 'toca ya') : `después${x.fecha ? `, ${fecha(x.fecha)}` : ''}`);
+  return `<ol class="fl-ciclo" aria-label="Orden de las rutinas del plan">${d ? '<li class="mas">…</li>' : ''}${l.map((x, i) => `<li class="${x.estado || ''}"><i>${x.estado === 'hecha' ? icono('check') : d + i + 1}</i><span><b>${esc(x.rutina)}</b>${x.estado ? `<small>${nota(x)}</small>` : ''}</span></li>`).join('')}<li class="mas">${d + l.length < ciclo.length ? `… hasta la ${ciclo.length} ` : ''}y se repite</li></ol>`;
+}
 const cuandoToca = (f) => { const n = Math.round((new Date(f) - new Date(hoyISO())) / 864e5); return n < 0 ? `hace ${plural(-n, 'día', 'días')}` : n === 0 ? 'hoy' : `en ${plural(n, 'día', 'días')}`; };
 /* Parte del intervalo ya recorrida: manda lo que se cumpla primero, kilómetros o días */
 const gastado = (p) => Math.max(0, Math.min(100, 100 * Math.max(p.faltan_medida != null ? 1 - p.faltan_medida / p.cada_medida : 0, p.faltan_dias != null ? 1 - p.faltan_dias / p.cada_dias : 0)));
@@ -13,7 +23,8 @@ const filaRutina = (p, elegir) => `<div class="fl-doc fl-prog ${nivelRutina(p)}"
   <span role="cell" class="toca"><em>Toca: </em>${fecha(p.fecha)}${p.fecha ? `<small>${cuandoToca(p.fecha)}</small>` : ''}</span>
   <span role="cell" class="ultima"><em>Última vez: </em>${fecha(p.ultima_fecha)}${p.ultima_medida != null ? `<small>a los ${num(p.ultima_medida - (p.desfase || 0))} ${p.unidad}</small>` : ''}</span>
   <span role="cell" class="estado">${p.orden_id ? `<button type="button" class="fl-enlace" data-ir="orden/${p.orden_id}">En la OT-${p.orden_id}</button>` : pastilla(p.estado)}</span>
-  <span role="cell" class="acc no-imprimir">${puede('programacion', 1) ? botonIcono('pen', 'prog-editar', p.id, 'Corregir última vez', '', `data-f="${p.ultima_fecha || ''}" data-m="${(p.ultima_medida || 0) - (p.desfase || 0)}"`) + (p.orden_id ? '' : botonIcono('trash', 'prog-quitar', p.id, 'Quitar rutina', 'peligro')) : ''}</span></div>`;
+  <span role="cell" class="acc no-imprimir">${puede('programacion', 1) ? botonIcono('pen', 'prog-editar', p.id, 'Corregir última vez', '', `data-f="${p.ultima_fecha || ''}" data-m="${(p.ultima_medida || 0) - (p.desfase || 0)}" ${p.ciclo && !p.orden_id ? `data-p="${p.parada}" data-c="${esc(JSON.stringify(p.ciclo.map((x) => x.rutina)))}"` : ''}`) + (p.orden_id ? '' : botonIcono('trash', 'prog-quitar', p.id, p.plan ? 'Quitar el plan' : 'Quitar rutina', 'peligro', p.plan ? `data-plan="${esc(p.plan)}"` : '')) : ''}</span>
+  ${p.ciclo ? `<div role="cell" class="ciclo"><p>${esc(conLoDe(p) + alTerminar(p))}.</p>${tiraPlan(p.ciclo)}</div>` : ''}</div>`;
 const listaRutinas = (l, elegir) => (l.length ? `<div role="table" aria-label="Rutinas"><div class="fl-doc fl-prog titulos" role="row">${['', 'Rutina', 'Cuánto falta', 'Toca el', 'Última vez', 'Estado', ''].map((t) => `<span role="columnheader">${t}</span>`).join('')}</div>${l.map((p) => filaRutina(p, elegir)).join('')}</div>` : '<p class="fl-ayuda">No tiene rutinas programadas.</p>');
 const estadoRutinas = (l) => { const libres = l.filter((p) => !p.orden_id).map((p) => p.estado); return !l.length ? 'Sin rutinas' : ['Vencida', 'Próxima', 'Sin datos'].find((e) => libres.includes(e)) || (libres.length < l.length ? 'En orden' : 'Al día'); };
 
@@ -49,6 +60,8 @@ VISTAS.programacion = {
       <div class="fl-acciones">${x ? pastilla(plural(x, 'vencida', 'vencidas'), 'cr') : ''}${z ? pastilla(plural(z, 'próxima', 'próximas'), 'al') : ''}${estadoRutinas(r) === 'Al día' ? pastilla('Al día', 'ok') : ''}${orden && r.some((y) => !y.orden_id) ? boton('Crear orden con lo marcado', 'prog-orden', { i: 'screwdriver-wrench', id: v.id, clase: 'chico no-imprimir' }) : ''}${!r.length && puede('programacion', 1) ? boton('Programar rutina', 'programar', { i: 'plus', id: v.id, clase: 'chico no-imprimir' }) : ''}</div></div>${listaRutinas(r, orden)}`); }).join('') || vacio('No hay vehículos con ese filtro')}${pie}`;
   },
 };
+const campoDeParada = (ciclo) => ({ n: 'paso', e: '¿Cuál toca ahora?', t: 'ref', req: 1, ancho: 1, lista: ciclo.map((r, i) => ({ id: i + 1, t: `${i + 1}. ${r}` })) });
+const campoParada = (ciclo, v) => { const f = campoDeParada(ciclo); return campoHtml(f, v, f.lista); };
 ACC['prog-orden'] = (id, b) => {
   const s = $$('.elige:checked', b.closest('.fl-tarjeta'));
   if (!s.length) return avisar('Marque al menos una rutina de este vehículo.', 'al');
@@ -58,17 +71,22 @@ ACC.programar = async (vid) => {
   const [rut, veh] = await Promise.all([opciones('rutinas'), opciones('vehiculos')]);
   if (!rut.length) return ventana('Programar rutina', vacio('Primero cree las rutinas', 'Están en Listas y configuración, Rutinas.', 'list'));
   const lista = (r) => { const x = rut.find((y) => y.id == r); return veh.filter((v) => v.activo && (vid ? v.id == vid : x && (!x.tipo_vehiculo || v.tipo === x.tipo_vehiculo) && (!x.marca || v.marca === x.marca))); };
-  formulario('Programar rutina', [{ n: 'rutina_id', e: 'Rutina', t: 'ref', ref: 'rutinas', req: 1 }, { n: 'ultima_fecha', e: 'Última vez que se hizo', t: 'fecha', def: 'hoy', req: 1 }, ...(vid ? [{ n: 'ultima_medida', e: 'Lectura de esa vez', t: 'numero', ayuda: 'Vacío: la lectura actual.' }] : [])], {}, async (d, f) => {
+  // Un plan se programa una sola vez: entra por su primera rutina y se dice cuál toca ahora
+  const ops = rut.filter((r) => !r.ciclo || r.primera === 1).map((r) => (r.ciclo ? { ...r, t: `${r.plan} (plan: ${[...new Set(r.ciclo)].join(', ')})` } : r));
+  formulario('Programar rutina', [{ n: 'rutina_id', e: 'Rutina o plan', t: 'ref', lista: ops, req: 1, ancho: 1 }, { n: 'ultima_fecha', e: 'Fecha del último mantenimiento', t: 'fecha', def: 'hoy', req: 1, ayuda: 'Desde ahí se cuenta la próxima parada.' }, ...(vid ? [{ n: 'ultima_medida', e: 'Lectura de esa vez', t: 'numero', ayuda: 'Vacío: la lectura actual.' }] : [])], {}, async (d, f) => {
     const r = await enviar('programacion', { ...d, vehiculos: $$('.vh:checked', f).map((x) => +x.value) });
     avisar(`Rutina programada en ${plural(r.creadas, 'vehículo', 'vehículos')}.${r.ya_estaban ? ` ${r.ya_estaban} ya la tenían.` : ''}`);
     recargar();
-  }, { boton: 'Programar', despues: `<div><h3>Vehículos</h3><p class="fl-ayuda">Aparecen los que corresponden al tipo y la marca de la rutina.</p><div id="vhs" class="fl-campos" style="margin-top:8px"></div></div>`, alAbrir(f) {
-    const pintar = () => { $('#vhs', f).innerHTML = lista(f.rutina_id.value).map((v) => `<label class="fl-check"><input type="checkbox" class="vh" value="${v.id}" checked>${esc(v.t)}</label>`).join('') || '<span class="fl-ayuda">Elija la rutina.</span>'; };
+  }, { boton: 'Programar', despues: `<div id="plan"></div><div><h3>Vehículos</h3><p class="fl-ayuda">Aparecen los que corresponden al tipo y la marca de la rutina.</p><div id="vhs" class="fl-campos" style="margin-top:8px"></div></div>`, alAbrir(f) {
+    const pintar = () => {
+      const c = ops.find((r) => r.id == f.rutina_id.value)?.ciclo;
+      $('#plan', f).innerHTML = c ? `${tiraPlan(c.map((rutina) => ({ rutina })))}<div class="fl-campos" style="margin-top:12px">${campoParada(c, 1)}</div>` : '';
+      $('#vhs', f).innerHTML = lista(f.rutina_id.value).map((v) => `<label class="fl-check"><input type="checkbox" class="vh" value="${v.id}" checked>${esc(v.t)}</label>`).join('') || '<span class="fl-ayuda">Elija la rutina.</span>'; };
     f.rutina_id.addEventListener('change', pintar); pintar();
   } });
 };
-ACC['prog-editar'] = (id, b) => formulario('Corregir la última vez', [{ n: 'ultima_fecha', e: 'Fecha', t: 'fecha', req: 1 }, { n: 'ultima_medida', e: 'Lectura del tablero', t: 'numero', req: 1 }], { ultima_fecha: b.dataset.f, ultima_medida: b.dataset.m }, async (d) => { await api('PUT', 'programacion/' + id, d); recargar(); }, { angosta: true });
-ACC['prog-quitar'] = (id) => confirmar('Quitar la rutina', 'El vehículo deja de tener esta rutina programada.', async () => { await api('DELETE', 'programacion/' + id); recargar(); }, { boton: 'Quitar', peligro: true });
+ACC['prog-editar'] = (id, b) => formulario(b.dataset.c ? 'Corregir la última vez o cuál toca' : 'Corregir la última vez', [...(b.dataset.c ? [campoDeParada(JSON.parse(b.dataset.c))] : []), { n: 'ultima_fecha', e: 'Fecha', t: 'fecha', req: 1 }, { n: 'ultima_medida', e: 'Lectura del tablero', t: 'numero', req: 1 }], { paso: b.dataset.p, ultima_fecha: b.dataset.f, ultima_medida: b.dataset.m }, async (d) => { await api('PUT', 'programacion/' + id, d); recargar(); }, { angosta: true });
+ACC['prog-quitar'] = (id, b) => confirmar(b.dataset.plan ? 'Quitar el plan' : 'Quitar la rutina', b.dataset.plan ? `El vehículo deja de tener el plan «${b.dataset.plan}», con todas sus rutinas.` : 'El vehículo deja de tener esta rutina programada.', async () => { await api('DELETE', 'programacion/' + id); recargar(); }, { boton: 'Quitar', peligro: true });
 
 /* ---------- Novedades: decidir por vehículo */
 VISTAS.novedades = {
@@ -144,7 +162,7 @@ VISTAS.orden = {
     ${o.estado === 'Anulada' ? lectura(`Anulada: ${esc(o.motivo)}`, 'al') : `<div class="fl-pasos no-imprimir">${pasos.map((p, i) => `<div class="fl-paso ${i < k ? 'hecho' : i === k ? 'actual' : ''}">${p}</div>`).join('')}</div>`}
     ${falta ? lectura(`El valor supera ${pesos(o.limite)}: necesita aprobación de un administrador${o.aprobada_por ? ' de nuevo, porque subió después de aprobada' : ''}.`, 'al') : ''}
     ${gar.length && !['Cerrada', 'Anulada'].includes(o.estado) ? lectura(`<b>Reclame la garantía antes de pagar:</b> ${gar.map((i) => `${esc(i.descripcion)} se hizo en la OT-${i.garantia.orden_id} con ${esc(i.garantia.proveedor)} y tiene garantía hasta el ${fecha(i.garantia.hasta)}`).join('; ')}.`, 'cr') : ''}
-    ${tarjeta('', `<div class="fl-datos">${dato('Qué se va a hacer', esc(o.descripcion))}${dato('Tipo', esc(o.tipo))}${dato('Taller', esc(o.proveedor || 'Propio'))}${dato('Responsable', esc(o.responsable))}${dato('Creada', fechaHora(o.fecha))}${dato('Prometida', fecha(o.prometida))}${dato('Lectura', o.medida ? `${num(o.medida)} ${o.unidad}` : '—')}${dato('Aprobó', esc(o.aprobada_por))}${dato('Factura', esc(o.factura))}${dato('Rutinas', esc(o.rutinas.map((r) => r.nombre).join(', ')))}</div>`)}
+    ${tarjeta('', `<div class="fl-datos">${dato('Qué se va a hacer', esc(o.descripcion))}${dato('Tipo', esc(o.tipo))}${dato('Taller', esc(o.proveedor || 'Propio'))}${dato('Responsable', esc(o.responsable))}${dato('Creada', fechaHora(o.fecha))}${dato('Prometida', fecha(o.prometida))}${dato('Lectura', o.medida ? `${num(o.medida)} ${o.unidad}` : '—')}${dato('Aprobó', esc(o.aprobada_por))}${dato('Factura', esc(o.factura))}${dato('Rutinas', o.rutinas.map((r) => esc(r.nombre) + (r.sigue ? `<br><small>${esc(conLoDe(r))}Al terminar sigue ${esc(r.sigue)}</small>` : '')).join('<br>'))}</div>`)}
     ${tarjeta('Trabajos', tabla([{ t: 'Trabajo', clase: 'largo', v: (i) => esc(i.descripcion) + (i.garantia ? ' ' + pastilla('En garantía', 'cr') : '') }, { t: 'Estado', v: (i) => pastilla(i.estado, i.estado === 'Terminado' ? 'ok' : i.estado === 'En curso' ? 'azul' : i.estado === 'Pendiente' ? '' : 'al') }, { t: 'Mecánico', v: (i) => (ed ? `<button type="button" class="fl-enlace" data-acc="item-editar" data-id="${i.id}">${esc(i.mecanico || 'Asignar')}</button>` : esc(i.mecanico || '—')) },
       { t: 'Tiempo', v: (i) => minutos(i.minutos_ahora ?? i.minutos) + (i.minutos_estandar ? ` <span class="sub">de ${minutos(i.minutos_estandar)}</span>` : '') }, { t: 'Valor', der: 1, v: val }, { t: 'IVA', der: 1, v: (i) => num(i.iva) + ' %' }, { t: 'Total', der: 1, v: (i) => pesos(i.cantidad * i.valor * (1 + i.iva / 100)) },
       ...(ed ? [{ t: '', v: (i) => `<div class="acc no-imprimir">${pr ? (i.estado === 'En curso' ? botonIcono('pause', 'crono', i.id, 'Pausar', '', 'data-a="pausar"') : i.estado !== 'Terminado' ? botonIcono('play', 'crono', i.id, 'Iniciar', '', 'data-a="iniciar"') : '') + (i.estado !== 'Terminado' ? botonIcono('check', 'crono', i.id, 'Terminar', '', 'data-a="terminar"') : botonIcono('rotate-left', 'crono', i.id, 'Volver a abrir', '', 'data-a="reabrir"')) : ''}${botonIcono('trash', 'item-quitar', i.id, 'Quitar', 'peligro')}</div>` }] : [])], filas('Trabajo'), { nada: 'Sin trabajos' }), { i: 'wrench', acciones: ed ? boton('Trabajo', 'item-trabajo', { i: 'plus', clase: 'chico' }) : '' })}
@@ -161,7 +179,7 @@ ACC.ot = (accion) => {
   const lect = { n: 'medida', e: `Lectura del tablero (${o.unidad})`, t: 'numero', req: 1 };
   if (accion === 'aprobar') return confirmar(`Aprobar la OT-${o.id}`, `Valor: ${pesos(o.total)}. Si después sube por encima del límite, habrá que aprobarla otra vez.`, () => mandar(), { boton: 'Aprobar' });
   if (accion === 'iniciar') return formulario('Empezar el trabajo', [lect], { medida: o.odometro }, mandar, { boton: 'Empezar', angosta: true });
-  if (accion === 'cierre_tecnico') return formulario('Cierre técnico', [lect], { medida: o.odometro }, mandar, { boton: 'Cerrar trabajo', angosta: true, antes: '<p>El vehículo vuelve a operar, las novedades quedan solucionadas y las rutinas empiezan a contar de nuevo. Los costos se revisan después, en el cierre final.</p>' });
+  if (accion === 'cierre_tecnico') return formulario('Cierre técnico', [lect], { medida: o.odometro }, mandar, { boton: 'Cerrar trabajo', angosta: true, antes: '<p>El vehículo vuelve a operar, las novedades quedan solucionadas y las rutinas empiezan a contar de nuevo. Los costos se revisan después, en el cierre final.</p>' + o.rutinas.filter((r) => r.sigue).map((r) => `<p>Se termina <b>${esc(r.nombre)}</b> y sigue <b>${esc(r.sigue)}</b>.</p>`).join('') });
   if (accion === 'cerrar') return formulario('Cierre final', o.proveedor_id ? [{ n: 'factura', e: 'Factura o remisión', req: 1 }] : [], { factura: o.factura }, mandar, { boton: 'Cerrar orden', angosta: true, antes: `<p>Total: <b>${pesos(o.total)}</b>. Después de esto los costos no se cambian.</p>` });
   confirmar(accion === 'anular' ? `Anular la OT-${o.id}` : `Reabrir la OT-${o.id}`, accion === 'anular' ? 'Los repuestos vuelven a la bodega, y las novedades y rutinas quedan pendientes otra vez.' : 'Se pueden corregir valores y volver a cerrar.', mandar, { motivo: 'Motivo', boton: accion === 'anular' ? 'Anular orden' : 'Reabrir', peligro: accion === 'anular' });
 };

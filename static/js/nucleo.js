@@ -110,9 +110,9 @@ function campoHtml(f, v, lista = []) {
 document.addEventListener('input', (e) => { const s = e.target.nextElementSibling; if (s?.classList.contains('fl-en-pesos')) s.textContent = e.target.value === '' ? '' : pesos(+e.target.value); });
 async function camposHtml(campos, val = {}) {
   const refs = {};
-  await Promise.all([...new Set(campos.filter((f) => f.t === 'ref').map((f) => f.ref))].map(async (r) => { refs[r] = await opciones(r); }));
+  await Promise.all([...new Set(campos.filter((f) => f.t === 'ref' && !f.lista).map((f) => f.ref))].map(async (r) => { refs[r] = await opciones(r); }));
   const grupos = [...new Set(campos.map((f) => f.grupo || ''))];
-  return grupos.map((g) => `${g ? `<h3>${esc(g)}</h3>` : ''}<div class="fl-campos">${campos.filter((f) => (f.grupo || '') === g).map((f) => campoHtml(f, val[f.n], refs[f.ref])).join('')}</div>`).join('');
+  return grupos.map((g) => `${g ? `<h3>${esc(g)}</h3>` : ''}<div class="fl-campos">${campos.filter((f) => (f.grupo || '') === g).map((f) => campoHtml(f, val[f.n], Array.isArray(f.lista) ? f.lista : refs[f.ref])).join('')}</div>`).join('');
 }
 function datosDe(f) {
   const d = {};
@@ -127,7 +127,8 @@ async function formulario(titulo, campos, val, alGuardar, op = {}) {
 }
 async function editarCatalogo(ent, val = {}, alTerminar, fijos = {}) {
   const e = YO.catalogos[ent], id = val.id;
-  const campos = e.campos.filter((f) => !f.oculto && !(id && f.solo_crear) && !(f.n in fijos));
+  let campos = e.campos.filter((f) => !f.oculto && !(id && f.solo_crear) && !(f.n in fijos));
+  if (ent === 'rutinas') { const ya = (await opciones('rutinas')).map((r) => r.plan).filter(Boolean); campos = campos.map((f) => (f.n === 'plan' ? { ...f, op: [...new Set([...ya, ...f.op])] } : f)); }
   return formulario(`${id ? 'Editar' : 'Registrar'} ${e.uno}`, campos, val, async (d) => {
     const r = await api(id ? 'PUT' : 'POST', `e/${ent}${id ? '/' + id : ''}`, { ...fijos, ...d });
     olvidarOpciones();

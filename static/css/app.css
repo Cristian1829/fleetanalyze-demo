@@ -420,10 +420,27 @@ button.fl-barra:hover { background: #f8fafc; }
 .fl-avance i { display: block; height: 100%; border-radius: 3px; background: var(--ta-accion); }
 .fl-avance i.cr { background: var(--ta-cr); } .fl-avance i.al { background: var(--ta-al); }
 .fl-item b.fl-placa { color: var(--ta-accion); font-weight: 700; }
+.fl-prog .ciclo { grid-column: 2 / -1; padding-bottom: 8px; }
+.fl-prog .ciclo > p { margin: 0; font-weight: 500; }
+
+/* El orden de las rutinas de un plan: una casilla por parada */
+.fl-ciclo { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 10px 0; padding: 0; list-style: none; font-size: var(--ta-f-sm); }
+.fl-ciclo li { position: relative; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 12px 4px 6px; border: 1px solid var(--ta-linea); border-radius: var(--ta-radio-sm); background: #fff; }
+.fl-ciclo li:not(:last-child)::after { content: "\203A"; position: absolute; right: -14px; top: 50%; transform: translateY(-50%); color: var(--ta-sub); font-size: 18px; line-height: 1; }
+.fl-ciclo li > i { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--ta-fondo); color: var(--ta-sub); font-size: 12px; font-style: normal; font-weight: 700; }
+.fl-ciclo li b { display: block; font-weight: 600; }
+.fl-ciclo li small { display: block; font-size: var(--ta-f-xs); color: var(--ta-sub); }
+.fl-ciclo li.hecha { background: var(--ta-fondo); } .fl-ciclo li.hecha b { font-weight: 500; color: var(--ta-sub); }
+.fl-ciclo li.hecha > i { background: var(--ta-ok-fondo); color: var(--ta-ok); }
+.fl-ciclo li.toca { border-color: var(--ta-accion); background: var(--ta-azul-suave); } .fl-ciclo li.toca > i { background: var(--ta-accion); color: #fff; }
+.fl-ciclo li.toca small { color: var(--ta-accion); font-weight: 600; }
+.fl-ciclo li.mas { min-height: 0; border: 0; padding: 4px 0; background: none; color: var(--ta-sub); font-size: var(--ta-f-xs); }
 @media (max-width: 640px) {
   .fl-doc.fl-prog { grid-template-columns: 22px minmax(0, 1fr) auto; }
   .fl-prog em { display: inline; }
   .fl-prog .marca { grid-area: 1 / 1; } .fl-prog .rutina { grid-area: 1 / 2; } .fl-prog .estado { grid-area: 1 / 3 !important; }
+  .fl-prog .ciclo { grid-area: 5 / 1 / auto / -1; }
+  .fl-ciclo { flex-direction: column; gap: 14px; } .fl-ciclo li:not(:last-child)::after { right: auto; left: 15px; top: auto; bottom: -15px; transform: rotate(90deg); }
   .fl-prog .falta { grid-area: 2 / 2 / auto / span 2; } .fl-prog .toca { grid-area: 3 / 2; } .fl-prog .ultima { grid-area: 4 / 2; } .fl-prog .acc { grid-area: 3 / 3 / span 2 !important; }
 }
 
