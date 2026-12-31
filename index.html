@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#0f1f3d">
   <title>FleetAnalyze Pro · Administración de flotas</title>
   <link rel="icon" href="static/icono.svg">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link rel="stylesheet" href="static/css/app.css?v=5">
+  <link rel="stylesheet" href="static/letras/iconos.css">
+  <link rel="stylesheet" href="static/letras/inter.css">
+  <link rel="stylesheet" href="static/css/app.css?v=6">
   <style>@media (max-width: 640px) { #top-demo { display: inline-flex !important; } }</style>
 </head>
 <body>
@@ -22,6 +22,8 @@
         <span class="fl-demo" id="top-demo" hidden>DEMOSTRACIÓN</span>
       </div>
       <div class="fl-top-der">
+        <button type="button" class="fl-top-accion" id="top-buscar" data-acc="buscar" title="Buscar (tecla /)" aria-label="Buscar" hidden><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span>Buscar</span></button>
+        <button type="button" class="fl-top-accion principal" id="top-registrar" data-acc="registrar" aria-label="Registrar" hidden><i class="fa-solid fa-plus" aria-hidden="true"></i><span>Registrar</span></button>
       </div>
     </header>
     <div class="fl-layout">
@@ -42,6 +44,7 @@
         <div class="fl-ruta-barra">
           <button type="button" class="fl-boton-menu" data-acc="abrir-menu" aria-label="Abrir el menú"><i class="fa-solid fa-bars" aria-hidden="true"></i></button>
           <div class="fl-ruta"><span class="fl-ruta-grupo" id="ruta-grupo"></span><span class="fl-ruta-sep">/</span><span class="fl-ruta-seccion" id="ruta-seccion"></span></div>
+          <button type="button" class="fl-ayuda-boton" id="ayuda-boton" data-acc="ayuda" hidden><i class="fa-solid fa-circle-question" aria-hidden="true"></i><span>¿Cómo funciona?</span></button>
           <div class="fl-ruta-acciones" id="ruta-acciones"></div>
         </div>
         <div class="fl-contenido fl-col" id="contenido"></div>
@@ -50,12 +53,13 @@
   </div>
   <div class="fl-toasts" id="toasts" role="status" aria-live="polite"></div>
   <script src="demo.js"></script>
-  <script src="static/js/nucleo.js?v=5"></script>
-  <script src="static/js/flota.js?v=5"></script>
-  <script src="static/js/taller.js?v=5"></script>
-  <script src="static/js/operacion.js?v=5"></script>
-  <script src="static/js/gestion.js?v=5"></script>
-  <script src="static/js/colombia.js?v=5"></script>
-  <script src="static/js/inicio.js?v=5"></script>
+  <script src="static/js/nucleo.js?v=6"></script>
+  <script src="static/js/flota.js?v=6"></script>
+  <script src="static/js/taller.js?v=6"></script>
+  <script src="static/js/operacion.js?v=6"></script>
+  <script src="static/js/gestion.js?v=6"></script>
+  <script src="static/js/colombia.js?v=6"></script>
+  <script src="static/js/seguimiento.js?v=6"></script>
+  <script src="static/js/inicio.js?v=6"></script>
 </body>
 </html>

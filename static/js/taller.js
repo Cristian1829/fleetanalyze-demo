@@ -104,11 +104,17 @@ VISTAS.novedades = {
     const total = g.reduce((s, x) => s + x.novedades.length, 0), rep = g.flatMap((x) => x.novedades).filter((n) => n.parecidas).length, vol = g.flatMap((x) => x.novedades).filter((n) => n.volvio).length;
     return `${pest}${total ? lectura(`<b>${plural(total, 'novedad', 'novedades')}</b> en ${plural(g.length, 'vehículo', 'vehículos')}, del más urgente al menos.${rep ? ` ${rep} parecen repetidas: únalas.` : ''}${vol ? ` En ${vol} la falla volvió después de una reparación.` : ''}`, 'al') : ''}
     <div class="fl-herramientas">${buscador('Buscar placa o novedad')}${a.q.vehiculo ? boton('Ver toda la flota', 'ir', { id: 'novedades' }) : ''}</div>
-    ${g.map((x) => tarjeta('', `<div class="fl-tarjeta-cabeza"><h2 class="fl-titulo"><button type="button" class="fl-enlace fl-placa" data-ir="vehiculo/${x.vehiculo_id}">${esc(x.placa)}</button>${pastilla(x.estado)}</h2>${puede('novedades', 1) ? `<div class="fl-acciones">${puede('ordenes', 1) ? boton('Orden con lo elegido', 'nov', { i: 'screwdriver-wrench', id: 'orden_nueva', clase: 'chico', mas: `data-v="${x.vehiculo_id}"` }) : ''}${x.ordenes.length && puede('ordenes', 1) ? boton(`Agregar a una orden abierta`, 'nov', { id: 'orden_abierta', clase: 'chico', mas: `data-ot="${x.ordenes.map((o) => o.id)}"` }) : ''}${boton('Unir', 'nov', { id: 'unir', clase: 'chico' })}${boton('Ya se solucionó', 'nov', { id: 'solucionada', clase: 'chico' })}${boton('Descartar', 'nov', { id: 'descartar', clase: 'chico peligro' })}</div>` : ''}</div>
+    ${g.map((x) => tarjeta('', `<div class="fl-tarjeta-cabeza"><h2 class="fl-titulo"><button type="button" class="fl-enlace fl-placa" data-ir="vehiculo/${x.vehiculo_id}">${esc(x.placa)}</button>${pastilla(x.estado)}</h2>${puede('novedades', 1) ? `<div class="fl-acciones"><span class="fl-ayuda pista">Marque una o varias para decidir</span>${puede('ordenes', 1) ? boton('Crear orden', 'nov', { i: 'screwdriver-wrench', id: 'orden_nueva', clase: 'chico', mas: `data-v="${x.vehiculo_id}" disabled` }) : ''}${x.ordenes.length && puede('ordenes', 1) ? boton(`Agregar a una orden abierta`, 'nov', { id: 'orden_abierta', clase: 'chico', mas: `data-ot="${x.ordenes.map((o) => o.id)}" disabled` }) : ''}${x.novedades.length > 1 ? boton('Unir repetidas', 'nov', { id: 'unir', clase: 'chico', mas: 'data-min="2" disabled' }) : ''}${boton('Ya se solucionó', 'nov', { id: 'solucionada', clase: 'chico', mas: 'disabled' })}${boton('Descartar', 'nov', { id: 'descartar', clase: 'chico peligro', mas: 'disabled' })}</div>` : ''}</div>
       <div class="fl-lista">${x.novedades.map((n) => `<label class="fl-item ${n.prioridad === 'Urgente' || n.inmoviliza ? 'cr' : n.prioridad === 'Media' ? 'al' : ''}"><input type="checkbox" class="nv" value="${n.id}" style="width:18px;height:18px;flex:none"><div><b>${esc(n.descripcion)}</b><small>${esc(n.sistema)} · ${n.dias ? `hace ${plural(n.dias, 'día', 'días')}` : 'hoy'}${n.veces > 1 ? ` · reportada ${n.veces} veces` : ''}${n.volvio ? ` · ya se había reparado el ${fecha(n.volvio.resuelta)}${n.volvio.orden_id ? ` (OT-${n.volvio.orden_id})` : ''}` : ''}</small></div>
       ${n.trabajo_id ? pastilla('Pendiente de rutina', 'azul') : ''}${n.parecidas ? pastilla('Posible repetida', 'azul') : ''}${n.volvio ? pastilla('Volvió a fallar', 'cr') : ''}${n.inmoviliza ? pastilla('No puede operar', 'cr') : ''}${pastilla(n.prioridad)}${botonIcono('image', 'adjuntos', n.id, 'Fotos', '', 'data-ent="novedades"')}</label>`).join('')}</div>`)).join('') || vacio('No hay novedades por decidir')}`;
   },
 };
+document.addEventListener('change', (e) => {
+  if (!e.target.matches?.('.nv')) return;
+  const c = e.target.closest('.fl-tarjeta'), n = $$('.nv:checked', c).length;
+  $$('[data-acc=nov]', c).forEach((b) => { b.disabled = n < +(b.dataset.min || 1); });
+  $('.pista', c).textContent = n ? plural(n, 'elegida', 'elegidas') : 'Marque una o varias para decidir';
+});
 ACC.nov = (accion, b) => {
   const ids = $$('.nv:checked', b.closest('.fl-tarjeta')).map((x) => +x.value);
   if (!ids.length) return avisar('Marque primero las novedades de este vehículo.', 'al');
@@ -123,7 +129,7 @@ ACC.nov = (accion, b) => {
 const atrasada = (o) => o.estado === 'En proceso' && o.prometida && o.prometida < hoyISO();
 /* conEstado: para listas mezcladas (la ficha); en Órdenes el estado ya es el título del grupo */
 const tablaOrdenes = (l, conEstado) => tabla([{ t: 'Orden', a: '12%', v: (o) => `<b>OT-${o.id}</b><small>${esc(o.tipo)}</small>` }, conEstado ? { t: 'Estado', a: '14%', v: (o) => pastilla(o.estado) } : { t: 'Vehículo', a: '12%', clase: 'placa', v: (o) => esc(o.placa) },
-  { t: 'Trabajo', v: (o) => `${esc(o.descripcion)}<small>${esc(o.proveedor || 'Taller propio')}</small>` }, { t: 'Creada', a: '12%', v: (o) => fecha(o.fecha) }, { t: 'Prometida', a: '14%', v: (o) => (o.prometida ? `${fecha(o.prometida)}${['Preorden', 'Aprobada', 'En proceso'].includes(o.estado) ? `<small>${cuandoToca(o.prometida)}</small>` : ''}` : '—') },
+  { t: 'Trabajo', v: (o) => `${esc(o.descripcion)}<small>${esc(o.proveedor || 'Taller propio')}</small>` }, { t: 'Responsable', a: '13%', v: (o) => `${esc(o.responsable || 'Sin asignar')}<small>creada el ${fecha(o.fecha)}</small>` }, { t: 'Prometida', a: '14%', v: (o) => (o.prometida ? `${fecha(o.prometida)}${['Preorden', 'Aprobada', 'En proceso'].includes(o.estado) ? `<small>${cuandoToca(o.prometida)}</small>` : ''}` : '—') },
   { t: 'Avance', a: '13%', v: (o) => (o.trabajos ? `<span class="fl-nivel-caja">${o.terminados || 0} de ${plural(o.trabajos, 'trabajo', 'trabajos')}<span class="fl-nivel"><i style="width:${(100 * (o.terminados || 0)) / o.trabajos}%"></i></span></span>` : '<span class="sub">Sin trabajos</span>') }, { t: 'Valor', a: '13%', der: 1, v: (o) => pesos(o.total) }], l,
 { ir: (o) => 'orden/' + o.id, nada: 'No hay órdenes', nivel: (o) => (atrasada(o) ? 'cr' : '') });
 const ETAPAS = { Preorden: 'Esperan aprobación', Aprobada: 'Aprobadas, por empezar', 'En proceso': 'En el taller', 'Cierre técnico': 'Trabajo terminado, falta revisar costos y factura' };
@@ -135,7 +141,7 @@ VISTAS.ordenes = {
     const n = (x) => ab.filter((o) => o.estado === x).length, tarde = ab.filter(atrasada), s = (x) => sumar(x, (o) => o.total);
     const gs = cerradas ? agrupar(l, (o) => (o.cierre || o.cierre_tecnico || o.fecha).slice(0, 7)).sort((x, y) => y[0].localeCompare(x[0])).map(([k, g]) => [nombreMes(k), g]) : Object.keys(ETAPAS).map((k) => [k, l.filter((o) => o.estado === k)]).filter(([, g]) => g.length);
     return `<div class="fl-kpis">${kpi('Abiertas', ab.length, `por ${corto(s(ab))}`)}${kpi('Atrasadas', tarde.length, 'pasaron la fecha prometida', { nivel: tarde.length ? 'cr' : '' })}${kpi('Esperan aprobación', n('Preorden'), corto(s(ab.filter((o) => o.estado === 'Preorden'))))}${kpi('Sin cierre final', n('Cierre técnico'), 'falta revisar costos')}</div>
-    ${chips('estado', [['', 'Abiertas', ab.length], ...Object.keys(ETAPAS).map((k) => [k, k, n(k)]), ['Cerrada', 'Cerradas'], ['Anulada', 'Anuladas']])}
+    ${chips('estado', [['', 'Abiertas', ab.length], ...Object.keys(ETAPAS).map((k) => [k, NOMBRE_ESTADO[k] || k, n(k)]), ['Cerrada', 'Cerradas'], ['Anulada', 'Anuladas']])}
     <div class="fl-herramientas">${buscador('Buscar orden, placa, taller o trabajo')}${selector('tipo', ['Preventivo', 'Correctivo', 'Mejora'], 'Todos los tipos')}</div>
     <div class="fl-grupos">${gs.map(([k, g], i) => { const t = g.filter(atrasada).length; return grupo('ot-' + k, ETAPAS[k] || k, tablaOrdenes(g), { i: cerradas ? 'calendar' : { Preorden: 'hourglass-half', Aprobada: 'thumbs-up', 'En proceso': 'screwdriver-wrench', 'Cierre técnico': 'file-invoice-dollar' }[k], abierto: !cerradas || !i, sub: plural(g.length, 'orden', 'órdenes'), der: `${t ? pastilla(plural(t, 'atrasada', 'atrasadas'), 'cr') : ''}${pesos(s(g))}` }); }).join('') || tarjeta('', vacio('No hay órdenes con esos filtros', '', 'screwdriver-wrench'))}</div>${l.length === 500 ? '<p class="fl-ayuda">Se muestran las 500 más recientes: use la búsqueda para ver otras.</p>' : ''}`;
   },
@@ -143,7 +149,7 @@ VISTAS.ordenes = {
 ACC['orden-nueva'] = (vid) => nuevaOrden({ vehiculo_id: vid ? +vid : undefined });
 const nuevaOrden = (v) => formulario('Nueva orden de trabajo', [{ n: 'vehiculo_id', e: 'Vehículo', t: 'ref', ref: 'vehiculos', req: 1 }, { n: 'tipo', e: 'Tipo', t: 'opcion', op: ['Preventivo', 'Correctivo', 'Mejora'], def: 'Correctivo', req: 1 }, { n: 'prioridad', e: 'Prioridad', t: 'opcion', op: ['Baja', 'Media', 'Urgente'], def: 'Media', req: 1 },
   { n: 'proveedor_id', e: 'Taller externo', t: 'ref', ref: 'proveedores', ayuda: 'Ninguno: taller propio.' }, { n: 'responsable_id', e: 'Responsable', t: 'ref', ref: 'personal' }, { n: 'prometida', e: 'Fecha prometida', t: 'fecha' }, { n: 'medida', e: 'Lectura del tablero', t: 'numero' }, { n: 'descripcion', e: 'Qué se va a hacer', t: 'largo', req: 1 },
-  { n: 'inmoviliza', e: 'El vehículo queda detenido', t: 'si_no', def: 1 }, { n: 'directa', e: 'Urgente: empezar ya, sin preorden', t: 'si_no', def: 0 }], v, async (d) => { const r = await enviar('ordenes', { ...d, programaciones: v.programaciones || [] }); olvidarOpciones(); ir('orden/' + r.id); }, { boton: 'Crear orden' });
+  { n: 'inmoviliza', e: 'El vehículo queda detenido', t: 'si_no', def: 1 }, { n: 'directa', e: 'Urgente: empezar ya, sin esperar aprobación', t: 'si_no', def: 0 }], v, async (d) => { const r = await enviar('ordenes', { ...d, programaciones: v.programaciones || [] }); olvidarOpciones(); ir('orden/' + r.id); }, { boton: 'Crear orden' });
 
 const minutos = (m) => (m ? `${Math.floor(m / 60)} h ${Math.round(m % 60)} min` : '—');
 VISTAS.orden = {
@@ -155,15 +161,16 @@ VISTAS.orden = {
     const jefe = esRol('admin', 'coordinador'), aprueba = o.total > o.limite ? esRol('admin') : jefe;
     const acc = !puede('ordenes', 1) ? '' : [
       ((o.estado === 'Preorden' || (falta && k > 0 && k < 4)) && aprueba) && boton('Aprobar', 'ot', { i: 'check', id: 'aprobar', clase: o.estado === 'Preorden' ? 'principal' : '' }),
-      o.estado === 'Aprobada' && boton('Empezar trabajo', 'ot', { i: 'play', id: 'iniciar', clase: 'principal' }), o.estado === 'En proceso' && boton('Cierre técnico', 'ot', { i: 'flag-checkered', id: 'cierre_tecnico', clase: 'principal' }),
-      o.estado === 'Cierre técnico' && jefe && boton('Cierre final', 'ot', { i: 'lock', id: 'cerrar', clase: 'principal' }), o.estado === 'Cerrada' && esRol('admin') && boton('Reabrir', 'ot', { i: 'lock-open', id: 'reabrir' }), ed && jefe && boton('Anular', 'ot', { i: 'ban', id: 'anular', clase: 'peligro' })].filter(Boolean).join('');
+      o.estado === 'Aprobada' && boton('Empezar trabajo', 'ot', { i: 'play', id: 'iniciar', clase: 'principal' }), o.estado === 'En proceso' && boton('Terminar y devolver el vehículo', 'ot', { i: 'flag-checkered', id: 'cierre_tecnico', clase: 'principal' }),
+      o.estado === 'Cierre técnico' && jefe && boton('Revisar y cerrar', 'ot', { i: 'lock', id: 'cerrar', clase: 'principal' }), o.estado === 'Cerrada' && esRol('admin') && boton('Reabrir', 'ot', { i: 'lock-open', id: 'reabrir' }), ed && jefe && boton('Anular', 'ot', { i: 'ban', id: 'anular', clase: 'peligro' })].filter(Boolean).join('');
     const filas = (t) => o.items.filter((i) => i.tipo === t);
     const val = (i) => (costo && !i.entregada ? `<button type="button" class="fl-enlace" data-acc="item-editar" data-id="${i.id}">${pesos(i.valor)}</button>` : pesos(i.valor));
     return `<div class="solo-imprimir"><h1>${esc(YO.empresa)}</h1><p>${YO.nit ? 'NIT ' + esc(YO.nit) : ''}</p></div>
     <div class="fl-cabeza"><div><h1>OT-${o.id} ${pastilla(o.estado)}${o.prioridad === 'Urgente' ? pastilla('Urgente') : ''}</h1><p><button type="button" class="fl-enlace fl-placa" data-ir="vehiculo/${o.vehiculo_id}">${esc(o.placa)}</button> ${esc([o.vehiculo_tipo, o.marca, o.linea].filter(Boolean).join(' '))}</p></div><div class="fl-acciones no-imprimir">${acc}${boton('Imprimir', 'imprimir', { i: 'print' })}</div></div>
-    ${o.estado === 'Anulada' ? lectura(`Anulada: ${esc(o.motivo)}`, 'al') : `<div class="fl-pasos no-imprimir">${pasos.map((p, i) => `<div class="fl-paso ${i < k ? 'hecho' : i === k ? 'actual' : ''}">${p}</div>`).join('')}</div>`}
+    ${o.estado === 'Anulada' ? lectura(`Anulada: ${esc(o.motivo)}`, 'al') : etapas([['Creada', o.fecha, o.creado_por], ['Aprobada', o.aprobada_en, o.aprobada_por], ['En el taller', o.inicio, o.responsable || o.proveedor], ['Trabajo terminado', o.cierre_tecnico], ['Cerrada', o.cierre]], o.estado === 'Preorden' ? 0 : k, o.paso, { vence: ['Preorden', 'Aprobada', 'En proceso'].includes(o.estado) ? o.prometida : null })}
     ${falta ? lectura(`El valor supera ${pesos(o.limite)}: necesita aprobación de un administrador${o.aprobada_por ? ' de nuevo, porque subió después de aprobada' : ''}.`, 'al') : ''}
     ${gar.length && !['Cerrada', 'Anulada'].includes(o.estado) ? lectura(`<b>Reclame la garantía antes de pagar:</b> ${gar.map((i) => `${esc(i.descripcion)} se hizo en la OT-${i.garantia.orden_id} con ${esc(i.garantia.proveedor)} y tiene garantía hasta el ${fecha(i.garantia.hasta)}`).join('; ')}.`, 'cr') : ''}
+    ${ed ? `<div class="fl-acciones no-imprimir">${boton('Responsable y fecha', 'ot-cambiar', { i: 'user-clock' })}${pr && o.items.some((i) => (i.tipo === 'Trabajo' ? i.estado !== 'Terminado' : i.inventariable && !i.entregada)) ? boton('Entregar repuestos y terminar todo', 'ot-todo', { i: 'check-double' }) : ''}${puede('compras', 1) && faltanRep(o).length ? boton(`Pedir ${plural(faltanRep(o).length, 'repuesto que falta', 'repuestos que faltan')}`, 'ot-comprar', { i: 'cart-shopping' }) : ''}</div>` : ''}
     ${tarjeta('', `<div class="fl-datos">${dato('Qué se va a hacer', esc(o.descripcion))}${dato('Tipo', esc(o.tipo))}${dato('Taller', esc(o.proveedor || 'Propio'))}${dato('Responsable', esc(o.responsable))}${dato('Creada', fechaHora(o.fecha))}${dato('Prometida', fecha(o.prometida))}${dato('Lectura', o.medida ? `${num(o.medida)} ${o.unidad}` : '—')}${dato('Aprobó', esc(o.aprobada_por))}${dato('Factura', esc(o.factura))}${dato('Rutinas', o.rutinas.map((r) => esc(r.nombre) + (r.sigue ? `<br><small>${esc(conLoDe(r))}Al terminar sigue ${esc(r.sigue)}</small>` : '')).join('<br>'))}</div>`)}
     ${tarjeta('Trabajos', tabla([{ t: 'Trabajo', clase: 'largo', v: (i) => esc(i.descripcion) + (i.garantia ? ' ' + pastilla('En garantía', 'cr') : '') }, { t: 'Estado', v: (i) => pastilla(i.estado, i.estado === 'Terminado' ? 'ok' : i.estado === 'En curso' ? 'azul' : i.estado === 'Pendiente' ? '' : 'al') }, { t: 'Mecánico', v: (i) => (ed ? `<button type="button" class="fl-enlace" data-acc="item-editar" data-id="${i.id}">${esc(i.mecanico || 'Asignar')}</button>` : esc(i.mecanico || '—')) },
       { t: 'Tiempo', v: (i) => minutos(i.minutos_ahora ?? i.minutos) + (i.minutos_estandar ? ` <span class="sub">de ${minutos(i.minutos_estandar)}</span>` : '') }, { t: 'Valor', der: 1, v: val }, { t: 'IVA', der: 1, v: (i) => num(i.iva) + ' %' }, { t: 'Total', der: 1, v: (i) => pesos(i.cantidad * i.valor * (1 + i.iva / 100)) },
@@ -177,19 +184,23 @@ VISTAS.orden = {
   },
 };
 ACC.ot = (accion) => {
-  const o = actual.o, mandar = async (d = {}) => { await enviar(`ordenes/${o.id}/${accion}`, d); olvidarOpciones(); recargar(); };
+  const o = actual.o, mandar = async (d = {}) => { await enviar(`ordenes/${o.id}/${accion}`, d); olvidarOpciones(); avisar({ aprobar: 'Orden aprobada.', iniciar: 'El vehículo quedó en taller.', cierre_tecnico: 'Trabajo terminado: el vehículo vuelve a operar.', cerrar: 'Orden cerrada.', reabrir: 'Orden abierta otra vez.', anular: 'Orden anulada.' }[accion]); recargar(); };
   const lect = { n: 'medida', e: `Lectura del tablero (${o.unidad})`, t: 'numero', req: 1 };
   if (accion === 'aprobar') return confirmar(`Aprobar la OT-${o.id}`, `Valor: ${pesos(o.total)}. Si después sube por encima del límite, habrá que aprobarla otra vez.`, () => mandar(), { boton: 'Aprobar' });
   if (accion === 'iniciar') return formulario('Empezar el trabajo', [lect], { medida: o.odometro }, mandar, { boton: 'Empezar', angosta: true });
-  if (accion === 'cierre_tecnico') return formulario('Cierre técnico', [lect], { medida: o.odometro }, mandar, { boton: 'Cerrar trabajo', angosta: true, antes: '<p>El vehículo vuelve a operar, las novedades quedan solucionadas y las rutinas empiezan a contar de nuevo. Los costos se revisan después, en el cierre final.</p>' + o.rutinas.filter((r) => r.sigue).map((r) => `<p>Se termina <b>${esc(r.nombre)}</b> y sigue <b>${esc(r.sigue)}</b>.</p>`).join('') });
-  if (accion === 'cerrar') return formulario('Cierre final', o.proveedor_id ? [{ n: 'factura', e: 'Factura o remisión', req: 1 }] : [], { factura: o.factura }, mandar, { boton: 'Cerrar orden', angosta: true, antes: `<p>Total: <b>${pesos(o.total)}</b>. Después de esto los costos no se cambian.</p>` });
+  if (accion === 'cierre_tecnico') return formulario('Terminar y devolver el vehículo', [lect], { medida: o.odometro }, mandar, { boton: 'Terminar', angosta: true, antes: '<p>El vehículo vuelve a operar, las novedades quedan solucionadas y las rutinas empiezan a contar de nuevo. Los costos se revisan después, al cerrar la orden.</p>' + o.rutinas.filter((r) => r.sigue).map((r) => `<p>Se termina <b>${esc(r.nombre)}</b> y sigue <b>${esc(r.sigue)}</b>.</p>`).join('') });
+  if (accion === 'cerrar') return formulario('Revisar costos y cerrar', o.proveedor_id ? [{ n: 'factura', e: 'Factura o remisión', req: 1 }] : [], { factura: o.factura }, mandar, { boton: 'Cerrar orden', angosta: true, antes: `<p>Total: <b>${pesos(o.total)}</b>. Después de esto los costos no se cambian.</p>` });
   confirmar(accion === 'anular' ? `Anular la OT-${o.id}` : `Reabrir la OT-${o.id}`, accion === 'anular' ? 'Los repuestos vuelven a la bodega, y las novedades y rutinas quedan pendientes otra vez.' : 'Se pueden corregir valores y volver a cerrar.', mandar, { motivo: 'Motivo', boton: accion === 'anular' ? 'Anular orden' : 'Reabrir', peligro: accion === 'anular' });
 };
+const faltanRep = (o) => o.items.filter((i) => i.inventariable && !i.entregada && i.existencia < i.cantidad);
+ACC['ot-comprar'] = () => formCompra(faltanRep(actual.o).map((i) => ({ repuesto_id: i.repuesto_id, cantidad: i.cantidad - Math.max(0, i.existencia) })), { orden_id: actual.o.id, motivo: `Para la OT-${actual.o.id}` });
+ACC['ot-todo'] = () => confirmar('Entregar repuestos y terminar todo', 'Sale de la bodega lo que haya y los trabajos quedan terminados. Lo que no se hizo, quítelo antes de la orden.', async () => { const r = await enviar(`ordenes/${actual.o.id}/terminar_todo`); avisar(r.falta.length ? `Falta en bodega: ${r.falta.join(', ')}.` : 'Todo quedó terminado.', r.falta.length ? 'al' : 'ok'); recargar(); }, { boton: 'Terminar todo' });
+ACC['ot-cambiar'] = () => { const o = actual.o; formulario('Responsable y fecha', [{ n: 'responsable_id', e: 'Responsable', t: 'ref', ref: 'personal' }, { n: 'prioridad', e: 'Prioridad', t: 'opcion', op: ['Baja', 'Media', 'Urgente'], req: 1 }, { n: 'prometida', e: 'Fecha prometida', t: 'fecha' }, ...(o.prometida ? [{ n: 'motivo', e: 'Por qué cambia la fecha', t: 'largo', ayuda: 'Solo si mueve la fecha. Queda en el seguimiento.' }] : [])], { ...o, motivo: '' }, async (d) => { await api('PUT', 'ordenes/' + o.id, d); avisar('Cambios guardados.'); recargar(); }, { angosta: true }); };
 ACC.crono = (id, b) => hacer(enviar(`orden-items/${id}/${b.dataset.a}`), b.dataset.a === 'entregar' ? 'Repuesto entregado y descontado de la bodega.' : '');
 ACC['item-quitar'] = (id, b) => (b.dataset.r ? confirmar('Dejar pendiente este trabajo', 'Es de una rutina, así que no se puede dejar de hacer. Sale de esta orden y queda pendiente en el vehículo hasta que se haga.', async (d) => { await api('DELETE', 'orden-items/' + id, d); avisar('Quedó pendiente en el vehículo.'); recargar(); }, { motivo: 'Por qué no se hace ahora', boton: 'Dejar pendiente', peligro: true }) : confirmar('Quitar de la orden', 'Si ya se había entregado, vuelve a la bodega.', async () => { await api('DELETE', 'orden-items/' + id); recargar(); }, { boton: 'Quitar', peligro: true }));
 ACC['item-editar'] = (id) => {
   const i = actual.o.items.find((x) => x.id == id), t = i.tipo === 'Trabajo';
-  formulario(i.descripcion, [...(t ? [{ n: 'mecanico_id', e: 'Mecánico', t: 'ref', ref: 'personal', filtro: { cargo: 'Mecánico' }, ayuda: 'Si no pone valor, al terminar se calcula con su costo por hora.' }] : []), { n: 'cantidad', e: 'Cantidad', t: 'numero', req: 1 }, { n: 'valor', e: 'Valor unitario sin IVA', t: 'dinero' }, { n: 'iva', e: 'IVA (%)', t: 'numero' }, { n: 'garantia_dias', e: 'Garantía (días)', t: 'entero' }], i, async (d) => { await api('PUT', 'orden-items/' + id, d); recargar(); }, { angosta: true });
+  formulario(i.descripcion, [...(i.inventariable && !i.entregada ? [{ n: 'bodega_id', e: 'Bodega de donde sale', t: 'ref', ref: 'bodegas', req: 1 }] : []), ...(t ? [{ n: 'mecanico_id', e: 'Mecánico', t: 'ref', ref: 'personal', filtro: { cargo: 'Mecánico' }, ayuda: 'Si no pone valor, al terminar se calcula con su costo por hora.' }] : []), { n: 'cantidad', e: 'Cantidad', t: 'numero', req: 1 }, { n: 'valor', e: 'Valor unitario sin IVA', t: 'dinero' }, { n: 'iva', e: 'IVA (%)', t: 'numero' }, { n: 'garantia_dias', e: 'Garantía (días)', t: 'entero' }], i, async (d) => { await api('PUT', 'orden-items/' + id, d); recargar(); }, { angosta: true });
 };
 const itemNuevo = (titulo, campos) => formulario(titulo, campos, {}, async (d) => { await enviar(`ordenes/${actual.o.id}/items`, d); recargar(); }, { boton: 'Agregar', angosta: true });
 ACC['item-trabajo'] = () => itemNuevo('Agregar trabajo', [{ n: 'trabajo_id', e: 'Trabajo del catálogo', t: 'ref', ref: 'trabajos' }, { n: 'descripcion', e: 'O descríbalo', ayuda: 'Solo si no está en el catálogo.' }, { n: 'mecanico_id', e: 'Mecánico', t: 'ref', ref: 'personal', filtro: { cargo: 'Mecánico' } }, { n: 'valor', e: 'Valor sin IVA', t: 'dinero', ayuda: 'Vacío: el precio acordado con el taller o el del catálogo.' }, { n: 'iva', e: 'IVA (%)', t: 'numero', def: 0 }]);
@@ -224,18 +235,32 @@ VISTAS['ver-checklist'] = {
   async ver(a) {
     const k = await leer('checklists/' + a.id), g = [...new Set(k.respuestas.map((r) => r.grupo))];
     return `<div class="fl-cabeza"><div><h1><span class="fl-placa">${esc(k.placa)}</span>${pastilla(k.resultado)}</h1><p>${esc(k.plantilla)}, ${fechaHora(k.fecha)}, ${num(k.medida)} · ${esc(k.conductor || k.creado_por)}</p></div><div class="fl-acciones no-imprimir">${boton('Imprimir o guardar PDF', 'imprimir', { i: 'print' })}</div></div>
+    ${k.resultado === 'Rechazado' ? lectura('<b>El vehículo no debe salir.</b> Hay una falla crítica: avise al taller o al coordinador. La falla ya quedó reportada en Novedades.', 'cr') : k.resultado === 'Con novedades' ? lectura('Puede salir, pero quedaron fallas reportadas en Novedades para que el taller las revise.', 'al') : ''}
     ${g.map((x) => tarjeta(x, `<div class="fl-lista">${k.respuestas.filter((r) => r.grupo === x).map((r) => `<div class="fl-item ${r.respuesta === 'Mal' ? 'cr' : ''}"><div>${esc(r.nombre)}${r.nota ? `<small>${esc(r.nota)}</small>` : ''}</div>${r.novedad_id ? botonIcono('image', 'adjuntos', r.novedad_id, 'Fotos', 'no-imprimir', 'data-ent="novedades"') : ''}${pastilla(r.respuesta, { Bien: 'ok', Mal: 'cr' }[r.respuesta] || '')}</div>`).join('')}</div>`)).join('')}
     ${tarjeta('Firma', `${k.firma ? `<img src="datos/archivos/${esc(k.firma)}" alt="Firma" style="max-width:300px;max-height:120px">` : '<p class="fl-ayuda">Sin firma</p>'}${k.observacion ? `<p>${esc(k.observacion)}</p>` : ''}`)}`;
   },
 };
+/* Lo que se va respondiendo queda en el equipo hasta guardarlo; sirve el mismo día */
+const borrador = {
+  clave: () => 'flota-checklist-' + YO.id,
+  leer() { try { const b = JSON.parse(localStorage.getItem(this.clave())); return b?.dia === hoyISO() ? b : null; } catch { return null; } },
+  guardar(s) {
+    if (!Object.keys(s.r || {}).length && !s.medida) return;
+    const d = { dia: hoyISO(), uuid: s.uuid, vehiculo: s.vehiculo, plantilla: s.p?.id ?? s.plantilla, medida: s.medida, obs: s.obs, firma: s.firma, r: s.r };
+    try { localStorage.setItem(this.clave(), JSON.stringify(d)); } catch { try { localStorage.setItem(this.clave(), JSON.stringify({ ...d, r: Object.fromEntries(Object.entries(s.r).map(([k, x]) => [k, { ...x, foto: undefined }])) })); } catch { /* sin espacio: se sigue sin borrador */ } }
+  },
+  borrar() { try { localStorage.removeItem(this.clave()); } catch { /* nada que borrar */ } },
+};
+ACC['ck-nuevo'] = () => { borrador.borrar(); actual.estado = {}; recargar(); };
 VISTAS['hacer-checklist'] = {
   titulo: 'Hacer checklist', grupo: 'Flota', menu: 'checklist',
   async ver(a) {
-    const [f, v] = await Promise.all([leer('checklists/formatos'), opciones('vehiculos')]), s = a.estado;
+    const [f, v] = await Promise.all([leer('checklists/formatos'), opciones('vehiculos')]), s = a.estado, b = !s.uuid && borrador.leer();
+    if (b && (!a.q.vehiculo || a.q.vehiculo == b.vehiculo)) Object.assign(s, b, { recuperado: true });
     s.r ||= {}; s.uuid ||= nuevoUuid(); s.vehiculo ??= a.q.vehiculo || ''; s.plantilla ??= a.q.plantilla || '';
-    const veh = v.find((x) => x.id == s.vehiculo), ps = f.filter((p) => !veh || !p.tipo_vehiculo || p.tipo_vehiculo === veh.tipo), p = ps.find((x) => x.id == s.plantilla) || (veh ? ps[0] : null);
+    const veh = v.find((x) => x.id == s.vehiculo), ps = f.filter((p) => !veh || !p.tipo_vehiculo || p.tipo_vehiculo === veh.tipo), p = ps.find((x) => x.id == s.plantilla) || (veh ? [...ps].sort((x, y) => (x.cada_dias || 1.5) - (y.cada_dias || 1.5))[0] : null);
     s.p = p; s.veh = veh;
-    return `${tarjeta('Vehículo', `<div class="fl-campos"><div class="fl-campo"><label for="ck-v">Vehículo *</label><select id="ck-v" class="fl-control"><option value="">Elija…</option>${v.filter((x) => x.activo).map((x) => `<option value="${x.id}" ${x.id == s.vehiculo ? 'selected' : ''}>${esc(x.t)}</option>`).join('')}</select></div>
+    return `${s.recuperado ? `<div class="fl-aviso-fila">${lectura('Recuperé el checklist que había empezado hoy. Revise y termine.')}${boton('Empezar de nuevo', 'ck-nuevo', { clase: 'chico' })}</div>` : ''}${tarjeta('Vehículo', `<div class="fl-campos"><div class="fl-campo"><label for="ck-v">Vehículo *</label><select id="ck-v" class="fl-control"><option value="">Elija…</option>${v.filter((x) => x.activo).map((x) => `<option value="${x.id}" ${x.id == s.vehiculo ? 'selected' : ''}>${esc(x.t)}</option>`).join('')}</select></div>
       <div class="fl-campo"><label for="ck-p">Checklist *</label><select id="ck-p" class="fl-control"><option value="">Elija…</option>${ps.map((x) => `<option value="${x.id}" ${x === p ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></div>
       <div class="fl-campo"><label for="ck-m">Lectura del tablero *</label><input id="ck-m" class="fl-control" type="number" min="0" step="any" inputmode="decimal" value="${esc(s.medida ?? '')}">${veh ? `<small>Última: ${num(veh.odometro)} ${esc(veh.medida)}</small>` : ''}</div></div>`, { i: 'truck' })}
     ${p ? [...new Set(p.criterios.map((c) => c.grupo))].map((g) => tarjeta(g, p.criterios.filter((c) => c.grupo === g).map((c) => { const r = s.r[c.id] || {}; return `<div class="fl-criterio" data-c="${c.id}"><div class="fila"><p>${esc(c.nombre)}${c.critico ? ' ' + pastilla('Crítico', 'cr') : ''}</p><div class="fl-respuestas">${['Bien', 'Mal', 'No aplica'].map((x) => `<button type="button" data-acc="ck-r" data-id="${c.id}" data-r="${x}" aria-pressed="${r.respuesta === x}">${x}</button>`).join('')}</div></div>
@@ -243,10 +268,11 @@ VISTAS['hacer-checklist'] = {
       tarjeta('Observación y firma', `<div class="fl-campo"><label for="ck-o">Observación</label><textarea id="ck-o" class="fl-control">${esc(s.obs || '')}</textarea></div><div class="fl-campo" style="margin-top:12px"><label>Firma *</label><canvas id="firma" class="fl-firma" aria-label="Firme aquí con el dedo"></canvas></div><div class="fl-acciones" style="margin-top:12px">${boton('Borrar firma', 'ck-borrar', { i: 'eraser' })}${boton('Marcar lo que falta como «Bien»', 'ck-todo', { i: 'check-double' })}${boton('Guardar checklist', 'ck-guardar', { i: 'check', clase: 'principal grande' })}</div>`, { i: 'signature' }) : f.length ? '' : vacio('No hay formatos de checklist', 'Créelos en Listas y configuración, Tipos de checklist.', 'list')}`;
   },
   listo(a) {
-    const s = a.estado, guardar = () => { s.medida = $('#ck-m')?.value; s.obs = $('#ck-o')?.value ?? s.obs; };
+    const s = a.estado, guardar = () => { s.medida = $('#ck-m')?.value; s.obs = $('#ck-o')?.value ?? s.obs; borrador.guardar(s); };
+    $('#ck-m').onchange = guardar;
     $('#ck-v').onchange = (e) => { guardar(); s.vehiculo = e.target.value; recargar(); };
     $('#ck-p').onchange = (e) => { guardar(); s.plantilla = e.target.value; s.r = {}; recargar(); };
-    $$('[data-nota]').forEach((x) => { x.oninput = () => { s.r[x.dataset.nota].nota = x.value; }; });
+    $$('[data-nota]').forEach((x) => { x.oninput = () => { s.r[x.dataset.nota].nota = x.value; borrador.guardar(s); }; });
     $$('[data-foto]').forEach((x) => { x.onchange = async () => { try { s.r[x.dataset.foto].foto = await reducirFoto(x.files[0]); guardar(); recargar(); } catch (e) { avisar(e.message, 'cr'); } }; });
     const c = $('#firma');
     if (!c) return;
@@ -256,11 +282,11 @@ VISTAS['hacer-checklist'] = {
     let d = false;
     c.onpointerdown = (e) => { d = true; c.setPointerCapture(e.pointerId); g.beginPath(); g.moveTo(e.offsetX, e.offsetY); };
     c.onpointermove = (e) => { if (d) { g.lineTo(e.offsetX, e.offsetY); g.stroke(); } };
-    c.onpointerup = () => { d = false; s.firma = c.toDataURL('image/png'); };
+    c.onpointerup = () => { d = false; s.firma = c.toDataURL('image/png'); guardar(); };
     s.guardar = guardar;
   },
 };
-ACC['ck-r'] = (id, b) => { const s = actual.estado; s.guardar?.(); s.r[id] = { ...s.r[id], respuesta: b.dataset.r }; if (b.dataset.r === 'Mal' || $(`[data-c="${id}"] .extra`)) recargar(); else $$('button', b.parentNode).forEach((x) => x.setAttribute('aria-pressed', x === b)); };
+ACC['ck-r'] = (id, b) => { const s = actual.estado; s.guardar?.(); s.r[id] = { ...s.r[id], respuesta: b.dataset.r }; borrador.guardar(s); if (b.dataset.r === 'Mal' || $(`[data-c="${id}"] .extra`)) recargar(); else $$('button', b.parentNode).forEach((x) => x.setAttribute('aria-pressed', x === b)); };
 ACC['ck-borrar'] = () => { const c = $('#firma'); c.getContext('2d').clearRect(0, 0, c.width, c.height); actual.estado.firma = null; };
 ACC['ck-todo'] = () => { const s = actual.estado; s.guardar(); s.p.criterios.forEach((c) => { s.r[c.id]?.respuesta || (s.r[c.id] = { respuesta: 'Bien' }); }); recargar(); };
 ACC['ck-guardar'] = async (_, b) => {
@@ -275,7 +301,7 @@ ACC['ck-guardar'] = async (_, b) => {
   try {
     const ahora = new Date(), r = await enviarOGuardar('checklists', { uuid: s.uuid, vehiculo_id: s.veh.id, plantilla_id: s.p.id, medida: s.medida, observacion: s.obs, firma: s.firma, fecha: new Date(ahora - ahora.getTimezoneOffset() * 6e4).toISOString().slice(0, 16),
       respuestas: s.p.criterios.map((c) => ({ criterio_id: c.id, ...s.r[c.id] })) }, `Checklist de ${s.veh.t}`);
-    actual.estado = {}; olvidarOpciones();
+    borrador.borrar(); actual.estado = {}; olvidarOpciones();
     if (r.guardado) { avisar('Sin señal: el checklist quedó guardado en este equipo y se enviará solo.', 'al'); return ir('inicio'); }
     avisar(`Checklist ${r.resultado.toLowerCase()}.${r.novedades ? ` ${plural(r.novedades, 'novedad creada', 'novedades creadas')}.` : ''}${r.repetidas ? ` ${plural(r.repetidas, 'falla ya estaba reportada', 'fallas ya estaban reportadas')}.` : ''}`, r.resultado === 'Aprobado' ? 'ok' : 'al');
     ir('ver-checklist/' + r.id);

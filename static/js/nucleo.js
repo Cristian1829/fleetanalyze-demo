@@ -10,7 +10,8 @@ const corto = (v) => (Math.abs(v) >= 1e6 ? (v < 0 ? '−' : '') + '$' + num(Math
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const fecha = (v) => (v ? `${+v.slice(8, 10)} ${MESES[+v.slice(5, 7) - 1]} ${v.slice(0, 4)}` : '—');
 const fechaHora = (v) => (v ? fecha(v) + (v.length > 10 ? ' ' + v.slice(11, 16) : '') : '—');
-const hoyISO = () => YO.hoy;
+/* El día de Colombia según el reloj: la app puede quedar abierta o sin señal de un día para otro. La demostración tiene fecha fija */
+const hoyISO = () => (YO.demo ? YO.hoy : new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()));
 const masDias = (f, n) => { const d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const plural = (n, uno, varios) => `${num(n)} ${n === 1 ? uno : varios}`;
 /* «9 unidades», «1 galón», «2,5 metros» */
@@ -53,10 +54,13 @@ function ventana(titulo, cuerpo, { boton = 'Guardar', angosta = false, peligro =
   m.innerHTML = `<form class="${angosta ? 'angosta' : ''}" role="dialog" aria-modal="true" aria-label="${esc(titulo)}" novalidate><header><h2>${esc(titulo)}</h2><button type="button" class="fl-btn icono" data-cerrar aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></header>
     <div class="cuerpo"><div class="fl-error" role="alert"></div>${cuerpo}</div>
     <footer><button type="button" class="fl-btn" data-cerrar>${alGuardar ? 'Cancelar' : 'Cerrar'}</button>${alGuardar ? `<button class="fl-btn ${peligro ? 'peligro-solido' : 'principal'}">${esc(boton)}</button>` : ''}</footer></form>`;
-  const cerrar = () => { m.remove(); antes?.focus?.(); };
-  m.addEventListener('click', (e) => { if (e.target.closest('[data-cerrar]')) cerrar(); });
+  let tocado = false;
+  const cerrar = () => { m.remove(); antes?.focus?.(); }, dejar = () => { if (!tocado || !alGuardar || confirm('¿Cerrar sin guardar? Se pierde lo que escribió.')) cerrar(); };
+  m.dejar = dejar;
+  m.addEventListener('input', () => { tocado = true; });
+  m.addEventListener('click', (e) => { if (e.target.closest('[data-cerrar]')) dejar(); });
   m.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { e.stopPropagation(); cerrar(); }
+    if (e.key === 'Escape') { e.stopPropagation(); dejar(); }
     if (e.key === 'Tab') {
       const f = $$('button,input,select,textarea,a[href]', m).filter((x) => !x.disabled && x.offsetParent);
       if (e.shiftKey ? document.activeElement === f[0] : document.activeElement === f.at(-1)) { e.preventDefault(); (e.shiftKey ? f.at(-1) : f[0]).focus(); }
@@ -110,7 +114,7 @@ function campoHtml(f, v, lista = []) {
 document.addEventListener('input', (e) => { const s = e.target.nextElementSibling; if (s?.classList.contains('fl-en-pesos')) s.textContent = e.target.value === '' ? '' : pesos(+e.target.value); });
 async function camposHtml(campos, val = {}) {
   const refs = {};
-  await Promise.all([...new Set(campos.filter((f) => f.t === 'ref' && !f.lista).map((f) => f.ref))].map(async (r) => { refs[r] = await opciones(r); }));
+  await Promise.all([...new Set(campos.filter((f) => f.t === 'ref' && !Array.isArray(f.lista)).map((f) => f.ref))].map(async (r) => { refs[r] = await opciones(r); }));
   const grupos = [...new Set(campos.map((f) => f.grupo || ''))];
   return grupos.map((g) => `${g ? `<h3>${esc(g)}</h3>` : ''}<div class="fl-campos">${campos.filter((f) => (f.grupo || '') === g).map((f) => campoHtml(f, val[f.n], Array.isArray(f.lista) ? f.lista : refs[f.ref])).join('')}</div>`).join('');
 }
@@ -122,8 +126,22 @@ function datosDe(f) {
 async function formulario(titulo, campos, val, alGuardar, op = {}) {
   try {
     const h = await camposHtml(campos, val);
-    return ventana(titulo, (op.antes || '') + h + (op.despues || ''), { ...op, alGuardar });
+    return ventana(titulo, (op.antes || '') + h + (op.despues || ''), { ...op, alGuardar, alAbrir(f, cerrar) { op.alAbrir?.(f, cerrar); delVehiculo(f); } });
   } catch (e) { avisar(e.message, 'cr'); }
+}
+/* Al elegir el vehículo: propone su conductor y muestra su última lectura, para no buscarlos aparte */
+function delVehiculo(f) {
+  const v = f.elements.vehiculo_id, k = f.elements.conductor_id;
+  if (v?.tagName !== 'SELECT') return;
+  const nota = document.createElement('small');
+  v.after(nota);
+  const ver = async (nuevo) => {
+    const x = (await opciones('vehiculos').catch(() => [])).find((o) => o.id == v.value);
+    nota.textContent = x?.odometro ? `Última lectura: ${num(x.odometro)} ${x.medida}` : '';
+    if (nuevo && x?.conductor_id && k?.tagName === 'SELECT' && !k.value) k.value = x.conductor_id;
+  };
+  v.addEventListener('change', () => ver(true));
+  if (v.value) ver(false);
 }
 async function editarCatalogo(ent, val = {}, alTerminar, fijos = {}) {
   const e = YO.catalogos[ent], id = val.id;
@@ -146,7 +164,9 @@ const NIVEL = { Disponible: 'ok', 'En viaje': 'azul', 'En taller': 'al', 'No pue
   Programado: '', 'En curso': 'azul', Terminado: 'al', Liquidado: 'ok', Anulado: '', Solicitada: 'al', 'Recibida parcial': 'azul', Recibida: 'ok', Agotado: 'cr', Bajo: 'al', Bien: 'ok', Pausado: 'al',
   'Evaluar reemplazo': 'cr', Vigilar: 'al', Conservar: 'ok', 'Por pedir': 'azul', Pagado: 'ok', Impugnado: 'azul', 'Acuerdo de pago': 'azul', Programada: '', Hecha: 'ok', Cancelada: '',
   Fatalidad: 'cr', 'Heridos graves': 'cr', 'Heridos leves': 'al', 'Choque simple': '' };
-const pastilla = (t, n) => `<span class="fl-pastilla ${n ?? NIVEL[t] ?? ''}">${esc(t)}</span>`;
+/* Los nombres que ve la gente; en la base de datos el estado no cambia */
+const NOMBRE_ESTADO = { Preorden: 'Por aprobar', 'Cierre técnico': 'Falta revisar costos' };
+const pastilla = (t, n) => `<span class="fl-pastilla ${n ?? NIVEL[t] ?? ''}">${esc(NOMBRE_ESTADO[t] || t)}</span>`;
 const lectura = (t, n = '') => `<div class="fl-lectura ${n}">${icono({ ok: 'check', al: 'triangle-exclamation', cr: 'circle-exclamation' }[n] || 'circle-info')}<span>${t}</span></div>`;
 const vacio = (t, x = '', i = 'circle-check') => `<div class="fl-vacio">${icono(i)}<b>${esc(t)}</b>${x ? `<span>${esc(x)}</span>` : ''}</div>`;
 const tarjeta = (titulo, cuerpo, { i, acciones = '', clase = '' } = {}) => `<section class="fl-tarjeta ${clase}">${titulo ? `<div class="fl-tarjeta-cabeza"><h2 class="fl-titulo">${i ? icono(i) : ''}${esc(titulo)}</h2><div class="fl-acciones no-imprimir">${acciones}</div></div>` : ''}${cuerpo}</section>`;
@@ -154,6 +174,7 @@ const kpi = (t, v, s = '', { nivel = '', ir } = {}) => `<${ir ? `button type="bu
 /* Cambio contra un periodo anterior. `bueno`: si subir es bueno (1), malo (-1) o ninguno (0) */
 const cambio = (v, antes, contra, bueno = 0) => {
   if (!antes || v == null) return '';
+  if (v / antes > 4) return 'antes hubo muy pocos datos para comparar';
   const p = Math.round((v / antes - 1) * 100), b = bueno && Math.abs(p) >= 1 ? (p * bueno > 0 ? 'ok' : 'cr') : '';
   return `<span class="fl-cambio ${b}">${icono(p > 0 ? 'arrow-up' : p < 0 ? 'arrow-down' : 'equals')}${num(Math.abs(p))} %</span> ${contra}`;
 };
@@ -208,12 +229,12 @@ function desvios(items, { izq, der, tope } = {}) {
 const reparto = (partes, fmt = num) => { const l = partes.filter((x) => x.v), tot = sumar(l, (x) => x.v), cabe = (x) => (100 * x.v) / tot > 3 + 2.2 * fmt(x.v).length; return `<div class="fl-reparto">${l.map((x) => `<${x.ir ? `button type="button" data-ir="${esc(x.ir)}"` : 'div'} class="${x.c}" style="flex-grow:${x.v}" data-globo="${esc(`${x.t}: ${fmt(x.v)} (${num((x.v / tot) * 100)} %)`)}" aria-label="${esc(`${x.t}: ${fmt(x.v)}`)}">${cabe(x) ? fmt(x.v) : ''}</${x.ir ? 'button' : 'div'}>`).join('')}</div>${leyenda(l.map((x) => [x.c, cabe(x) ? x.t : `${x.t} (${fmt(x.v)})`]))}`; };
 /* Columnas por mes con eje, cuadrícula y tabla de datos. series: [{k, t, c}]; op.linea: {v, t}; el mes en curso va más claro.
    op.extra: mes => renglones de más para el globo */
-function columnas(meses, series, { fmt = corto, linea, extra } = {}) {
+function columnas(meses, series, { fmt = corto, linea, extra, acc, id = '' } = {}) {
   const alto = Math.max(1, linea?.v || 0, ...meses.flatMap((m) => series.map((s) => m[s.k] || 0))), pot = 10 ** Math.floor(Math.log10(alto / 4)), paso = [1, 2, 2.5, 5, 10].find((x) => x * pot * 4 >= alto) * pot, n = Math.ceil(alto / paso - 1e-9), max = paso * n, h = (v) => ((v || 0) / max) * 100;
   const mes = (m) => MESES[+m.slice(5, 7) - 1], hoyM = hoyISO().slice(0, 7), pico = series.length === 1 ? Math.max(...meses.map((m) => m[series[0].k] || 0)) : null, enCurso = meses.at(-1)?.mes === hoyM;
   return `${leyenda([...(series.length > 1 ? series.map((s) => [s.c, s.t]) : []), ...(linea ? [['linea', `${linea.t}: ${fmt(linea.v)}`]] : []), ...(enCurso ? [[series[0].c + ' parcial', 'Mes en curso, va hasta hoy']] : [])])}
   <div class="fl-cols"><div class="eje">${[...Array(n + 1)].map((_, i) => `<span style="bottom:${(i / n) * 100}%">${fmt(paso * i)}</span>`).join('')}</div><div class="area">${[...Array(n + 1)].map((_, i) => `<u style="bottom:${(i / n) * 100}%"></u>`).join('')}
-    ${meses.map((m, i) => `<div class="col" tabindex="0" data-globo="${esc([`${mes(m.mes)} ${m.mes.slice(0, 4)}${m.mes === hoyM ? ' (hasta hoy)' : ''}`, ...series.map((s) => `${s.t}: ${pesos(m[s.k])}`), ...(extra?.(m) || [])].join('\n'))}">${series.map((s) => `<i class="${s.c} ${m.mes === hoyM ? 'parcial' : ''}" style="height:${h(m[s.k])}%">${pico && m[s.k] === pico ? `<b>${fmt(pico)}</b>` : ''}</i>`).join('')}<span>${mes(m.mes)}${i === 0 || m.mes.endsWith('-01') ? `<small>${m.mes.slice(0, 4)}</small>` : ''}</span></div>`).join('')}
+    ${meses.map((m, i) => `<${acc ? `button type="button" data-acc="${acc}" data-id="${m.mes}" data-v="${id}"` : 'div tabindex="0"'} class="col" data-globo="${esc([`${mes(m.mes)} ${m.mes.slice(0, 4)}${m.mes === hoyM ? ' (hasta hoy)' : ''}`, ...series.map((s) => `${s.t}: ${pesos(m[s.k])}`), ...(extra?.(m) || []), ...(acc ? ['Toque para ver el detalle'] : [])].join('\n'))}">${series.map((s) => `<i class="${s.c} ${m.mes === hoyM ? 'parcial' : ''}" style="height:${h(m[s.k])}%">${pico && m[s.k] === pico ? `<b>${fmt(pico)}</b>` : ''}</i>`).join('')}<span>${mes(m.mes)}${i === 0 || m.mes.endsWith('-01') ? `<small>${m.mes.slice(0, 4)}</small>` : ''}</span></${acc ? 'button' : 'div'}>`).join('')}
     ${linea ? `<s style="bottom:${h(linea.v)}%"></s>` : ''}</div></div>
   <details class="fl-ver-datos no-imprimir"><summary>Ver los datos</summary>${tabla([{ t: 'Mes', v: (m) => `${mes(m.mes)} ${m.mes.slice(0, 4)}` }, ...series.map((s) => ({ t: s.t, der: 1, v: (m) => pesos(m[s.k]) }))], [...meses].reverse())}</details>`;
 }
@@ -227,13 +248,16 @@ const mostrarGlobo = (o, x, y) => {
   g.style.left = Math.max(8, Math.min(innerWidth - g.offsetWidth - 8, x + 14)) + 'px';
   g.style.top = Math.max(8, Math.min(innerHeight - g.offsetHeight - 8, y + 14)) + 'px';
 };
+/* En el teléfono no hay ratón: al tocar una barra se ve su dato un momento */
+let _globo;
+document.addEventListener('click', (e) => { const o = e.target.closest?.('[data-globo]'); if (!o || !matchMedia('(hover: none)').matches) return; mostrarGlobo(o, e.clientX, e.clientY); clearTimeout(_globo); _globo = setTimeout(() => mostrarGlobo(null), 3500); });
 document.addEventListener('pointermove', (e) => mostrarGlobo(e.target.closest?.('[data-globo]'), e.clientX, e.clientY));
 document.addEventListener('focusin', (e) => { const o = e.target.matches?.('[data-globo]') && e.target.matches(':focus-visible') ? e.target : null, r = o?.getBoundingClientRect(); mostrarGlobo(o, r ? r.left + 20 : 0, r ? r.top : 0); });
 
 /* ---------- Rutas: #vista/id?filtros */
 const VISTAS = {}, ACC = {};
-let actual = {}, turno = 0;
-function ir(r) { if (location.hash === '#' + r) recargar(); else location.hash = r; }
+let actual = {}, turno = 0, porApp = false;
+function ir(r) { if (location.hash === '#' + r) recargar(); else { porApp = true; location.hash = r; } }
 /* Cada pantalla nueva empieza arriba; al refrescar la misma, se queda donde estaba */
 history.scrollRestoration = 'manual';
 async function recargar() {
@@ -241,6 +265,7 @@ async function recargar() {
   const [vista, id] = camino.split('/').map(decodeURIComponent);
   const nombre = VISTAS[vista] ? vista : 'inicio', mio = ++turno, misma = actual.vista === nombre && actual.id === id;
   actual = { vista: nombre, id, q: Object.fromEntries(new URLSearchParams(q)), estado: misma ? actual.estado : {} };
+  if (actual.q._tab) actual.estado.tab = actual.q._tab;
   const v = VISTAS[nombre], c = $('#contenido'), y = scrollY, de = (x) => (typeof x === 'function' ? x(id) : x) || '';
   mostrarGlobo(null);
   document.body.classList.remove('fl-menu-abierto');
@@ -253,8 +278,12 @@ async function recargar() {
     const h = await v.ver(actual);
     if (mio !== turno) return;
     c.innerHTML = h;
+    c.classList.toggle('entra', !misma);
     $('#ruta-acciones').innerHTML = v.acciones?.(actual) || '';
     v.listo?.(actual);
+    pintarAyuda();
+    const ta = $('.fl-tab.activo', c);
+    if (ta) ta.parentNode.scrollLeft = ta.offsetLeft - ta.parentNode.offsetLeft - 40;
     scrollTo(0, misma ? y : 0);
   } catch (e) {
     if (mio === turno && YO) c.innerHTML = tarjeta('', vacio('No se pudo abrir', e.message, 'circle-exclamation') + `<div class="fl-acciones" style="justify-content:center">${boton('Reintentar', 'recargar', { i: 'rotate-right' })}</div>`);
@@ -295,7 +324,7 @@ ACC.periodo = (n) => cambiarQ({ desde: masDias(hoyISO(), 1 - n), hasta: hoyISO()
 const rango = (d, h) => `<label class="fl-ayuda">Desde <input type="date" class="fl-control" data-q="desde" value="${d}"></label><label class="fl-ayuda">Hasta <input type="date" class="fl-control" data-q="hasta" value="${h}"></label>`;
 ACC.chip = (id, b) => cambiarQ({ [b.dataset.p]: id, _pag: '' });
 ACC.recargar = recargar;
-ACC.tab = (id) => { actual.estado.tab = id; recargar(); };
+ACC.tab = (id) => { actual.estado.tab = id; cambiarQ({ _tab: id, _pag: '' }); };
 ACC.imprimir = () => print();
 
 /* ---------- Cola sin señal (IndexedDB): lo que registra el celular se guarda y se envía al volver la red */

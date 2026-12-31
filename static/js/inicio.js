@@ -1,8 +1,8 @@
 /* Ingreso, menú y arranque. */
 'use strict';
 const MENU = [
-  ['Inicio', [['inicio', 'Qué atender hoy', 'bell', null], ['calendario', 'Calendario', 'calendar-days', 'vehiculos']]],
-  ['Flota', [['vehiculos', 'Vehículos', 'truck', 'vehiculos'], ['conductores', 'Conductores', 'id-card', 'terceros'], ['documentos', 'Documentos', 'file-lines', 'documentos'], ['checklist', 'Checklist', 'list-check', 'checklist'], ['combustible', 'Combustible', 'gas-pump', 'combustible']]],
+  ['Inicio', [['inicio', 'Qué atender hoy', 'bell', null], ['seguimiento', 'En qué va cada cosa', 'list-check', 'vehiculos'], ['calendario', 'Calendario', 'calendar-days', 'vehiculos']]],
+  ['Flota', [['vehiculos', 'Vehículos', 'truck', 'vehiculos'], ['conductores', 'Conductores', 'id-card', 'terceros'], ['documentos', 'Documentos', 'file-lines', 'documentos'], ['checklist', 'Checklist', 'clipboard-check', 'checklist'], ['combustible', 'Combustible', 'gas-pump', 'combustible']]],
   ['Mantenimiento', [['novedades', 'Novedades', 'triangle-exclamation', 'novedades'], ['ordenes', 'Órdenes de trabajo', 'screwdriver-wrench', 'ordenes'], ['programacion', 'Programación', 'calendar-check', 'programacion']]],
   ['Bodega', [['existencias', 'Existencias', 'boxes-stacked', 'inventario'], ['compras', 'Compras', 'cart-shopping', 'compras']]],
   ['Viajes', [['viajes', 'Viajes', 'route', 'viajes'], ['cartera', 'Fletes por cobrar', 'sack-dollar', 'viajes+indicadores']]],
@@ -14,7 +14,7 @@ const enElMenu = (m) => !m || (YO.rol === 'conductor' && m === 'vehiculos' ? fal
 function pintarMenu() {
   $('#menu').innerHTML = MENU.map(([g, l]) => {
     const v = l.filter(([, , , m]) => enElMenu(m));
-    return v.length ? `<div class="fl-nav-grupo"><span class="fl-nav-titulo">${g}</span>${v.map(([r, t, i]) => `<button type="button" class="fl-nav" data-ir="${r}" title="${t}">${icono(i)}<span class="fl-nav-texto">${t}</span></button>`).join('')}</div>` : '';
+    return v.length ? `<div class="fl-nav-grupo"><span class="fl-nav-titulo">${g}</span>${v.map(([r, t, i]) => `<button type="button" class="fl-nav" data-ir="${r}" title="${t}">${icono(i)}<span class="fl-nav-texto">${t}</span><span class="fl-nav-conteo" data-conteo="${r}"></span></button>`).join('')}</div>` : '';
   }).join('');
 }
 function pintarUsuario() {
@@ -22,6 +22,8 @@ function pintarUsuario() {
   $('#top-demo').hidden = !YO.demo;
   $('#pie-nombre').textContent = YO.nombre;
   $('#pie-rol').textContent = YO.rol_nombre;
+  $('#top-registrar').hidden = !queRegistrar().length;
+  $('#top-buscar').hidden = YO.rol === 'conductor';
 }
 const marca = '<div class="fl-acceso-marca"><div class="fl-logo"><i class="fa-solid fa-truck-fast"></i></div><span class="fl-nombre">FleetAnalyze <span>Pro</span></span></div>';
 const campoAcceso = (n, e, t = 'text', ac = 'off') => `<div class="fl-campo" style="margin-bottom:12px"><label for="a-${n}">${e}</label><input id="a-${n}" name="${n}" type="${t}" class="fl-control" autocomplete="${ac}" autocapitalize="none" required></div>`;
@@ -48,7 +50,7 @@ const cambiarClave = (obligado) => ventana('Cambiar contraseña', `${obligado ? 
 ACC['cambiar-clave'] = () => cambiarClave(false);
 ACC.salir = async () => {
   const n = (await cola.todo().catch(() => [])).length;
-  const salir = async () => { await enviar('salir').catch(() => {}); YO = null; olvidarOpciones(); if (window.caches) await caches.delete('flota-v3'); mostrarAcceso(); };
+  const salir = async () => { await enviar('salir').catch(() => {}); YO = null; olvidarOpciones(); if (window.caches) await Promise.all((await caches.keys()).map((k) => caches.delete(k))); mostrarAcceso(); };
   if (n) confirmar('Hay registros sin enviar', `${plural(n, 'registro está guardado', 'registros están guardados')} en este equipo. Se enviarán cuando usted vuelva a ingresar aquí con señal.`, salir, { boton: 'Salir' }); else salir();
 };
 ACC['abrir-menu'] = () => document.body.classList.add('fl-menu-abierto');
@@ -65,8 +67,21 @@ async function arrancar() {
   const placa = decodeURIComponent(location.pathname.split('/v/')[1] || '');
   if (placa && !location.hash && YO.rol !== 'conductor') { const v = (await opciones('vehiculos')).find((x) => x.t === placa); if (v) return ir('vehiculo/' + v.id); }
   recargar();
+  contar();
   sincronizar();
 }
 ACC['clave-obligada'] = () => cambiarClave(true);
-addEventListener('hashchange', () => { if (YO && !YO.debe_cambiar) recargar(); });
+/* «Atrás» con una ventana abierta cierra la ventana y deja la pantalla donde estaba */
+let _volviendo = false;
+addEventListener('hashchange', () => {
+  if (!YO || YO.debe_cambiar) return;
+  const m = $$('.fl-modal').at(-1), app = porApp;
+  porApp = false;
+  if (_volviendo) { _volviendo = false; return; }
+  if (!m || app) return recargar();
+  m.dejar ? m.dejar() : m.remove();
+  _volviendo = true;
+  history.forward();
+  setTimeout(() => { if (_volviendo) { _volviendo = false; recargar(); } }, 400);
+});
 arrancar();

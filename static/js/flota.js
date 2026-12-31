@@ -13,7 +13,7 @@ VISTAS.inicio = {
     const graves = d.alertas.filter((x) => x.nivel === 'cr').length, avisos = d.alertas.length - graves, ver = a.q.ver || '', n = (l) => l.filter((x) => x.nivel === 'cr').length;
     const lista = d.alertas.filter((x) => !ver || (ver === 'urgentes') === (x.nivel === 'cr')), tipos = agrupar(lista, (x) => x.tipo).sort((x, y) => n(y[1]) - n(x[1]) || y[1].length - x[1].length);
     const abiertas = sumar(Object.values(d.ordenes), (x) => x), mes = d.meses?.at(-1), pres = d.presupuesto?.filter((p) => p.plan), peores = d.salud.filter((x) => x.indice < 80).slice(0, 6);
-    return `<div class="fl-kpis">
+    return `${primerosPasos(d.pasos)}${empiece(d.alertas)}<div class="fl-kpis">
       ${kpi('Listos para operar', `${op + viaje} de ${d.flota}`, `${taller + no} detenidos`, { ir: 'vehiculos' })}
       ${d.disponibilidad != null ? kpi('Disponibilidad', num(d.disponibilidad, 1) + ' %', 'promedio en 30 días', { ir: 'indicadores' }) : ''}
       ${kpi('Novedades por decidir', d.novedades, 'reportes sin atender', { ir: 'novedades' })}
@@ -26,7 +26,7 @@ VISTAS.inicio = {
       { i: ic, abierto: i < 2, der: `${g ? pastilla(plural(g, 'urgente', 'urgentes'), 'cr') : ''}${l.length - g ? pastilla(plural(l.length - g, 'aviso', 'avisos'), 'al') : ''}` }); }).join('')}</div>`, { i: 'bell' })}
       <div class="fl-col">
       ${grafica('Cómo está la flota hoy', `Los ${d.flota} vehículos activos según su estado. Toque un color para verlos.`, reparto([{ t: 'Disponibles', v: op, c: 'ok', ir: 'vehiculos?estado=Disponible' }, { t: 'En viaje', v: viaje, c: '', ir: 'vehiculos?estado=En viaje' }, { t: 'En taller', v: taller, c: 'al', ir: 'vehiculos?estado=En taller' }, { t: 'No pueden operar', v: no, c: 'cr', ir: 'vehiculos?estado=No puede operar' }]), { i: 'truck' })}
-      ${d.meses ? grafica('Gasto por mes', 'Todo lo que costó la flota cada mes, en pesos: combustible, mantenimiento, viajes, seguros y otros.', columnas(d.meses, [{ k: 'total', t: 'Gasto', c: 's1' }], { linea: promedio(d.meses, 'total'), extra: desgloseMes })) : ''}
+      ${d.meses ? grafica('Gasto por mes', 'Todo lo que costó la flota cada mes, en pesos. Toque un mes para ver en qué se fue.', columnas(d.meses, [{ k: 'total', t: 'Gasto', c: 's1' }], { linea: promedio(d.meses, 'total'), extra: desgloseMes, acc: 'mes' }), { acciones: boton('¿Vamos mejorando?', 'ir', { i: 'arrow-trend-up', id: 'indicadores?_tab=evolucion', clase: 'chico' }) }) : ''}
       ${pres?.length ? grafica('Presupuesto de este mes', 'Qué parte del presupuesto de cada gasto ya se usó. La línea punteada es el 100 %.', avances(pres.map((x) => ({ t: x.categoria, v: x.real, plan: x.plan, ir: 'presupuesto' }))), { i: 'bullseye' }) : ''}
       ${peores.length ? tarjeta('Vehículos que más atención necesitan', `<p class="fl-que">Índice de salud de 0 a 100: baja por fallas, documentos y mantenimientos vencidos.</p><div class="fl-lista">${peores.map((x) => `<button type="button" class="fl-item" data-ir="vehiculo/${x.id}"><div><b class="fl-placa">${esc(x.placa)}</b><small>${esc(x.motivos.slice(0, 2).map((m) => m.texto).join(', '))}</small></div>${salud(x)}</button>`).join('')}</div>`, { i: 'heart-pulse' }) : ''}</div></div>`;
   },
@@ -37,6 +37,8 @@ const desgloseMes = (m) => CATEGORIAS.filter((k) => m[k]).map((k) => `· ${k}: $
 async function inicioConductor() {
   const placa = decodeURIComponent(location.pathname.split('/v/')[1] || '');
   const v = (await opciones('vehiculos')).find((x) => (placa ? x.t === placa : x.conductor_id === YO.personal_id));
+  /* Deja listo el checklist por si se pierde la señal */
+  leer('checklists/formatos').catch(() => {});
   return `${v ? lectura(`Vehículo <b>${esc(v.t)}</b>, ${num(v.odometro)} ${esc(v.medida)}`) : lectura('No tiene un vehículo asignado. Puede elegirlo en cada formulario.', 'al')}${accionesVehiculo(v?.id)}`;
 }
 const accionesVehiculo = (id = '') => `<div class="fl-acciones-grandes">
@@ -51,7 +53,7 @@ ACC.rapido = async (ent, b) => {
   formulario(`Registrar ${e.uno}`, campos, { vehiculo_id: b.dataset.v || undefined, conductor_id: YO.personal_id ?? undefined }, async (d) => {
     if (YO.rol === 'conductor') d.conductor_id = YO.personal_id;
     const nom = `${e.uno[0].toUpperCase() + e.uno.slice(1)} del ${fecha(d.fecha)}`;
-    const r = ent === 'mediciones' ? await enviar('e/mediciones', d) : await enviarOGuardar('e/' + ent, { ...d, uuid }, nom);
+    const r = await enviarOGuardar('e/' + ent, { ...d, uuid }, nom);
     avisar(r.guardado ? 'Sin señal: quedó guardado en este equipo y se enviará solo.' : 'Registro guardado.', r.guardado ? 'al' : 'ok');
     if (!r.guardado) { olvidarOpciones(); recargar(); }
   });
@@ -101,7 +103,7 @@ VISTAS.vehiculo = {
     if (YO.rol === 'conductor') return cabeza + accionesVehiculo(v.id);
     recordar('documentos', v.documentos);
     const abiertas = v.novedades.filter((n) => ['Pendiente', 'En orden'].includes(n.estado)).length, malos = v.documentos.filter((d) => !d.reemplazado && nivelVence(d) === 'cr').length;
-    return cabeza + tabs([['resumen', 'Resumen'], ['mantenimiento', 'Mantenimiento'], ['novedades', `Novedades (${abiertas})`], ['documentos', malos ? `Documentos (${plural(malos, 'vencido', 'vencidos')})` : 'Documentos'], ['historia', 'Historia'], ['ficha', 'Ficha técnica'], ['fotos', 'Fotos']], t) + await FICHA[t](v);
+    return cabeza + tabs([['resumen', 'Resumen'], ['mantenimiento', 'Mantenimiento'], ['novedades', `Novedades (${abiertas})`], ['documentos', malos ? `Documentos (${plural(malos, 'vencido', 'vencidos')})` : 'Documentos'], ['linea', 'Todo lo que ha pasado'], ['historia', 'Viajes y comparendos'], ['ficha', 'Ficha técnica'], ['fotos', 'Fotos']], t) + await FICHA[t](v);
   },
 };
 const FICHA = {
@@ -113,13 +115,14 @@ const FICHA = {
       ${tarjeta('Por qué tiene ese índice de salud', v.salud?.motivos.length ? `<p class="fl-que">Empieza en 100 y cada pendiente le resta puntos.</p><div class="fl-lista">${v.salud.motivos.map((m) => `<div class="fl-item"><div>${esc(m.texto[0].toUpperCase() + m.texto.slice(1))}</div><b>−${m.puntos}</b></div>`).join('')}</div>` : vacio('Sin descuentos: 100 de 100'), { i: 'heart-pulse' })}
       ${ab.length ? tarjeta('Fallas sin resolver', `<div class="fl-lista">${ab.map((n) => `<div class="fl-item ${n.prioridad === 'Urgente' || n.inmoviliza ? 'cr' : n.prioridad === 'Media' ? 'al' : ''}"><div><b>${esc(n.descripcion)}</b><small>${esc(n.sistema)}, desde el ${fecha(n.fecha)}</small></div>${n.orden_id ? `<button type="button" class="fl-enlace" data-ir="orden/${n.orden_id}">OT-${n.orden_id}</button>` : pastilla('Sin orden', 'al')}</div>`).join('')}</div>`, { i: 'triangle-exclamation' }) : ''}
       ${tarjeta('Próximos mantenimientos', proximas.length ? `<div class="fl-lista">${proximas.map((p) => `<div class="fl-item ${NIVEL[p.estado] === 'ok' ? '' : NIVEL[p.estado]}"><div><b>${esc(p.rutina)}</b><small>${esc(faltaTexto(p))}</small></div><span>${fecha(p.fecha)}</span></div>`).join('')}</div>` : vacio('No tiene rutinas programadas', 'Prográmelas en Mantenimiento.', 'calendar'), { i: 'calendar-check' })}</div>
-    <div class="fl-col">${v.meses ? grafica('Costo por mes', 'Lo que costó este vehículo cada mes, en pesos.', columnas(v.meses, [{ k: 'total', t: 'Costo', c: 's1' }], { linea: promedio(v.meses, 'total') })) : ''}
-      ${x ? grafica('¿Reparar o reemplazar?', 'Mantenimiento de un año comparado con lo que el vehículo vale hoy. Desde 25 % se vigila y desde 50 % conviene evaluar el reemplazo.', x.razon == null ? lectura('Registre la fecha y el valor de compra en la ficha para calcularlo.', 'al') : barras([{ t: x.consejo, sub: `${corto(x.mantenimiento)} de ${corto(x.valor_hoy)}`, v: x.razon, txt: x.razon + ' %', nivel: NIVEL[x.consejo] === 'ok' ? '' : NIVEL[x.consejo] }], { max: Math.max(70, x.razon * 1.05), marcas: MARCAS_REEMPLAZO }) + `<div class="fl-datos" style="margin-top:14px">${dato('Edad', x.edad == null ? '—' : num(x.edad, 1) + ' años')}${dato('Mantenimiento, 12 meses anteriores', pesos(x.anterior))}</div>`, { i: 'scale-balanced' }) : ''}</div></div>`;
+    <div class="fl-col">${v.meses ? grafica('Costo por mes', 'Lo que costó este vehículo cada mes, en pesos. Toque un mes para ver en qué se fue.', columnas(v.meses, [{ k: 'total', t: 'Costo', c: 's1' }], { linea: promedio(v.meses, 'total'), acc: 'mes', id: v.id })) : ''}
+      ${x ? grafica('¿Reparar o reemplazar?', 'Mantenimiento de un año comparado con lo que el vehículo vale hoy. Desde 25 % se vigila y desde 50 % conviene evaluar el reemplazo.', x.depreciado ? lectura(`Ya cumplió su vida útil: en libros vale $ 0. En 12 meses costó ${pesos(x.mantenimiento)} mantenerlo.`, x.mantenimiento ? 'cr' : 'al') : x.razon == null ? lectura('Registre la fecha y el valor de compra en la ficha para calcularlo.', 'al') : barras([{ t: x.consejo, sub: `${corto(x.mantenimiento)} de ${corto(x.valor_hoy)}`, v: x.razon, txt: x.razon + ' %', nivel: NIVEL[x.consejo] === 'ok' ? '' : NIVEL[x.consejo] }], { max: Math.max(70, x.razon * 1.05), marcas: MARCAS_REEMPLAZO }) + `<div class="fl-datos" style="margin-top:14px">${dato('Edad', x.edad == null ? '—' : num(x.edad, 1) + ' años')}${dato('Mantenimiento, 12 meses anteriores', pesos(x.anterior))}</div>`, { i: 'scale-balanced' }) : ''}</div></div>`;
   },
   mantenimiento: (v) => tarjeta('Rutinas programadas', listaRutinas(v.programacion), { i: 'calendar-check', acciones: puede('programacion', 1) && v.activo ? boton('Programar rutina', 'programar', { i: 'plus', id: v.id }) : '' }) + tarjeta('Órdenes de trabajo', tablaOrdenes(v.ordenes, true), { i: 'screwdriver-wrench' }),
   novedades: (v) => tarjeta('Novedades', tabla([{ t: 'Fecha', a: '12%', v: (n) => fecha(n.fecha) }, { t: 'Qué pasa', v: (n) => `${esc(n.descripcion)}<small>${esc(n.sistema)}${n.veces > 1 ? `, reportada ${n.veces} veces` : ''}</small>` }, { t: 'Prioridad', a: '11%', v: (n) => pastilla(n.prioridad) }, { t: 'Estado', a: '13%', v: (n) => pastilla(n.estado) },
     { t: 'Solución', a: '24%', v: (n) => (n.orden_id ? `<button type="button" class="fl-enlace" data-ir="orden/${n.orden_id}">OT-${n.orden_id}</button>` : esc(n.solucion || '—')) }, { t: '', a: '60px', v: (n) => botonIcono('image', 'adjuntos', n.id, 'Fotos', '', 'data-ent="novedades"') }], v.novedades), { i: 'triangle-exclamation', acciones: puede('novedades', 1) ? boton('Decidir pendientes', 'ir', { id: 'novedades?vehiculo=' + v.id }) : '' }),
   documentos: (v) => tarjeta('Documentos', listaDocumentos(v.documentos.filter((d) => !d.reemplazado), v.documentos.filter((d) => d.reemplazado)), { i: 'file-lines', acciones: puede('documentos', 1) ? boton('Documento', 'documento-nuevo', { i: 'plus', id: v.id }) : '' }),
+  linea: (v) => lineaTiempo(v),
   async historia(v) {
     const [k, e] = puede('gastos') ? await Promise.all([leer('comparendos'), leer(`e/eventos?vehiculo_id=${v.id}&_lim=500`)]) : [[], { filas: [] }], com = recordar('comparendos', k.filter((x) => x.vehiculo_id === v.id));
     recordar('eventos', e.filas);
